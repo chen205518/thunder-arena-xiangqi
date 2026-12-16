@@ -19,12 +19,15 @@ class FakeRecorder {
 }
 
 function withMedia(getUserMedia, run) {
+  const hasNavigator = globalThis.navigator !== undefined;
+  if (!hasNavigator) Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {} });
   const originalMedia = Object.getOwnPropertyDescriptor(globalThis.navigator, 'mediaDevices');
   const originalRecorder = globalThis.MediaRecorder;
   Object.defineProperty(globalThis.navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
   globalThis.MediaRecorder = FakeRecorder;
   return Promise.resolve(run()).finally(() => {
-    if (originalMedia) Object.defineProperty(globalThis.navigator, 'mediaDevices', originalMedia);
+    if (!hasNavigator) delete globalThis.navigator;
+    else if (originalMedia) Object.defineProperty(globalThis.navigator, 'mediaDevices', originalMedia);
     else delete globalThis.navigator.mediaDevices;
     globalThis.MediaRecorder = originalRecorder;
   });
