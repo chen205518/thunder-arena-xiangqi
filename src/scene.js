@@ -624,7 +624,7 @@ export class ArenaScene {
     this.interactive = !value;
     const mobile = this.container.clientWidth <= 800;
     if (value) {
-      this.camera.position.set(mobile ? 0 : 10, mobile ? 22 : 14, mobile ? 24 : 18.5);
+      this.camera.position.set(mobile ? 0 : 10, mobile ? 24 : 14, mobile ? 26 : 18.5);
       this.controls.target.set(mobile ? 0 : -3.8, 0, mobile ? -0.8 : 0);
     } else {
       this.camera.position.set(0, mobile ? 21 : 15.5, mobile ? 20 : 15.5);

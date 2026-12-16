@@ -27,7 +27,7 @@ test('手机端首页、对局和黑方镜头均使用适配视野', () => {
     captureCameraBase() {},
   };
   ArenaScene.prototype.setHome.call(scene, true);
-  assert.deepEqual(positions[0], [0, 22, 24]);
+  assert.deepEqual(positions[0], [0, 24, 26]);
   assert.deepEqual(targets[0], [0, 0, -0.8]);
   ArenaScene.prototype.setHome.call(scene, false);
   assert.deepEqual(positions[1], [0, 21, 20]);
