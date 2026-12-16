@@ -621,6 +621,7 @@ export class ArenaScene {
   }
 
   setHome(value) {
+    this.interactive = !value;
     const mobile = this.container.clientWidth <= 800;
     if (value) {
       this.camera.position.set(mobile ? 11 : 10, mobile ? 19 : 14, mobile ? 20 : 18.5);
