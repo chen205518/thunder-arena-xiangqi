@@ -384,7 +384,7 @@ h1 em::after { background: linear-gradient(90deg, transparent, #d48a55 8%, #d48a
   .voice-dock { left: calc((100% - 240px) / 2); }
 }
 @media (max-width: 800px) {
-  #app { min-height: 500px; }
+  #app { min-height: 500px; --panel-height: calc(150px + env(safe-area-inset-bottom)); }
   .topbar { height: 64px; padding: 0 20px; }
   .brand-seal { width: 34px; height: 34px; font-size: 21px; }
   .brand b { font-size: 16px; }
@@ -392,51 +392,59 @@ h1 em::after { background: linear-gradient(90deg, transparent, #d48a55 8%, #d48a
   .home-screen { inset: 64px 0 0; }
   .hero { top: 6%; left: 25px; right: 25px; transform: none; text-align: center; max-width: none; }
   .eyebrow { justify-content: center; font-size: 9px; margin-bottom: 12px; }
-  h1 { font-size: clamp(38px, 11vw, 53px); line-height: 1.12; letter-spacing: .1em; }
+  h1 { font-size: clamp(28px, 8.4vw, 42px); line-height: 1.18; letter-spacing: .06em; white-space: nowrap; }
   h1 br { display: none; }
-  h1 em { margin-left: .15em; }
+  h1 em { margin-left: .1em; }
   .hero-desc { font-size: 11px; line-height: 1.7; max-width: 360px; margin: 20px auto 18px; }
   .home-actions { margin: 0 auto; width: min(350px, 100%); }
   .mode-picker { width: min(350px, 100%); margin-left: auto; margin-right: auto; }
   .rank-profile { width: min(350px, 100%); margin-left: auto; margin-right: auto; }
-  .mode-option small { font-size: 6px; }
+  .mode-option { font-size: 11px; padding: 10px 4px; }
+  .mode-option small { font-size: 8px; }
   .home-actions > .primary-button { min-height: 53px; }
+  .home-actions .secondary-button, .home-actions .text-button { min-height: 44px; }
   .hero-features { justify-content: center; margin-top: 15px; }
   .board-caption, .home-footer { display: none; }
   .world-bg::after { background: linear-gradient(180deg, rgba(247,236,211,.85) 0%, rgba(244,230,200,.3) 48%, transparent 75%); }
   .home-screen::before { background: linear-gradient(180deg, rgba(247,236,211,.94) 0%, rgba(244,230,200,.7) 42%, transparent 70%); }
-  .playing #scene-wrap { right: 0; top: 64px; bottom: 128px; }
+  .playing #scene-wrap { right: 0; top: 64px; bottom: var(--panel-height); }
   .playing .topbar { padding: 0 12px; }
   .playing .brand small { display: none; }
-  .playing .brand { gap: 9px; }
-  .playing .brand b { font-size: 13px; }
-  .game-nav { gap: 6px; }
+  .playing .brand { gap: 0; }
+  .playing .brand b { display: none; }
+  .game-nav { gap: 6px; flex-shrink: 0; }
   .game-nav .icon-button { width: 31px; height: 31px; }
-  .room-pill { padding: 6px 8px; font-size: 9px; }
+  .room-pill { padding: 6px 8px; font-size: 9px; max-width: 132px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .turn-banner { top: 10px; left: 50%; padding: 7px 12px; }
   .turn-banner small { display: none; }
   .player-hud { left: 10px; min-width: 145px; padding: 6px 9px 6px 6px; gap: 7px; }
   .player-hud.opponent { top: 51px; }
-  .player-hud.self { bottom: 137px; }
+  .player-hud.self { bottom: calc(var(--panel-height) + 9px); }
   .player-avatar { width: 29px; height: 29px; font-size: 16px; }
   .player-hud small { font-size: 7px; }
   .player-hud b { font-size: 9px; }
-  .battle-panel { top: auto; width: 100%; height: 128px; padding: 10px 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; border-left: 0; border-top: 1px solid var(--line); }
+  .battle-panel { top: auto; width: 100%; height: var(--panel-height); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto 42px; gap: 7px 12px; border-left: 0; border-top: 1px solid var(--line); }
   .panel-heading, .history-heading, .move-history { display: none; }
-  .captured-section { grid-row: 1 / 3; border: 0; padding: 2px 0; gap: 8px; }
+  .captured-section { grid-column: 1; grid-row: 1 / 3; border: 0; padding: 2px 0; gap: 8px; }
   .captured-section > div > span { margin-bottom: 4px; }
   .captured-list { height: 20px; }
   .captured-list span { width: 19px; height: 19px; font-size: 11px; }
-  .voice-rule { margin: 0; padding: 6px 8px; }
+  .voice-rule { grid-column: 2; grid-row: 1; margin: 0; padding: 6px 8px; }
   .voice-rule-icon { height: 28px; }
   .voice-rule span { display: none; }
-  .panel-actions { margin: 0; }
-  .voice-dock { left: 50%; bottom: 142px; min-width: 0; width: calc(100% - 20px); padding: 9px; gap: 8px; }
+  .panel-actions { grid-column: 1 / -1; grid-row: 3; margin: 0; gap: 8px; grid-template-columns: 1.3fr 1fr 1fr; }
+  .panel-actions button { white-space: nowrap; min-height: 40px; padding: 7px 3px; font-size: 9px; }
+  .panel-actions button small { font-size: 7px; margin-left: 2px; }
+  .panel-actions .icon { width: 13px; height: 13px; }
+  .voice-dock { left: 50%; bottom: calc(var(--panel-height) + 10px); min-width: 0; width: calc(100% - 20px); padding: 9px; gap: 8px; }
   .recording-track { flex: 1; min-width: 25px; }
   .recording-copy b { font-size: 9px; }
   .recording-pulse { width: 32px; height: 32px; }
   .incoming-voice { top: 72px; min-width: 0; width: calc(100% - 30px); }
-  .toast { bottom: 150px; max-width: 90%; white-space: normal; text-align: center; }
+  .modal { padding: 28px 20px 24px; }
+  .room-code-display { gap: 6px; width: 100%; margin: 20px auto 16px; }
+  .room-code-display span { flex: 1; min-width: 0; width: auto; max-width: 47px; height: 50px; font-size: 22px; }
+  .toast { bottom: calc(var(--panel-height) + 16px); max-width: 90%; white-space: normal; text-align: center; }
 }
 .battle-panel .voice-dock {
   position: relative;
@@ -482,7 +490,7 @@ h1 em::after { background: linear-gradient(90deg, transparent, #d48a55 8%, #d48a
     position: absolute;
     left: 12px;
     right: 12px;
-    bottom: 138px;
+    bottom: calc(var(--panel-height) + 10px);
     width: auto;
     margin: 0;
     z-index: 1200;
@@ -492,7 +500,7 @@ h1 em::after { background: linear-gradient(90deg, transparent, #d48a55 8%, #d48a
     left: 12px;
     right: 12px;
     top: auto;
-    bottom: 138px;
+    bottom: calc(var(--panel-height) + 10px);
     width: auto;
     margin: 0;
     z-index: 1100;

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ArenaScene } from '../src/scene.js';
+import { BLACK } from '../src/rules.js';
 
 test('进入棋局开启棋盘交互，返回首页关闭', () => {
   const scene = {
@@ -14,4 +15,22 @@ test('进入棋局开启棋盘交互，返回首页关闭', () => {
   assert.equal(scene.interactive, true);
   ArenaScene.prototype.setHome.call(scene, true);
   assert.equal(scene.interactive, false);
+});
+
+test('手机端首页、对局和黑方镜头均使用适配视野', () => {
+  const positions = [];
+  const targets = [];
+  const scene = {
+    container: { clientWidth: 393 },
+    camera: { position: { set(...args) { positions.push(args); } } },
+    controls: { target: { set(...args) { targets.push(args); } }, update() {} },
+    captureCameraBase() {},
+  };
+  ArenaScene.prototype.setHome.call(scene, true);
+  assert.deepEqual(positions[0], [0, 22, 24]);
+  assert.deepEqual(targets[0], [0, 0, -0.8]);
+  ArenaScene.prototype.setHome.call(scene, false);
+  assert.deepEqual(positions[1], [0, 21, 20]);
+  ArenaScene.prototype.flip.call(scene, BLACK);
+  assert.deepEqual(positions[2], [0, 21, -20]);
 });
