@@ -3,6 +3,8 @@ export class SoundEffects {
     this.enabled = true;
     this.context = null;
     this.master = null;
+    this.buffers = new Map();
+    this.loading = null;
   }
 
   async unlock() {
@@ -22,6 +24,7 @@ export class SoundEffects {
         this.master.connect(this.context.destination);
       }
       if (this.context.state !== 'running') await this.context.resume();
+      await this.loadSamples();
       return this.context.state === 'running';
     } catch {
       return false;
@@ -30,13 +33,49 @@ export class SoundEffects {
 
   play(kind) {
     if (!this.enabled) return;
+    const start = () => { if (this.enabled) this.playNow(kind); };
     if (this.context?.state === 'running') {
-      this.playNow(kind);
+      if ((kind === 'move' || kind === 'capture') && !this.buffers.has(kind)) {
+        this.loadSamples().then(start).catch(() => {});
+      } else {
+        start();
+      }
       return;
     }
     this.unlock().then(unlocked => {
-      if (unlocked && this.enabled) this.playNow(kind);
+      if (unlocked) start();
     }).catch(() => {});
+  }
+
+  async loadSamples() {
+    if (this.buffers.size === 2) return true;
+    if (this.loading) return this.loading;
+    if (typeof this.context.decodeAudioData !== 'function' || typeof fetch !== 'function') return false;
+    const base = import.meta.env?.BASE_URL || '/';
+    this.loading = Promise.all(['move', 'capture'].map(async kind => {
+      const response = await fetch(`${base}audio/${kind}.mp3`);
+      if (!response.ok) throw new Error(`音频加载失败：${kind}`);
+      const data = await response.arrayBuffer();
+      const buffer = await this.context.decodeAudioData(data);
+      this.buffers.set(kind, buffer);
+      return true;
+    })).catch(() => {
+      this.loading = null;
+      return false;
+    });
+    return this.loading;
+  }
+
+  playSample(kind) {
+    const buffer = this.buffers.get(kind);
+    if (!buffer) return false;
+    const source = this.context.createBufferSource();
+    const gain = this.context.createGain();
+    source.buffer = buffer;
+    gain.gain.value = kind === 'move' ? 1.6 : 0.85;
+    source.connect(gain).connect(this.master || this.context.destination);
+    source.start();
+    return true;
   }
 
   playWoodImpact(strength = 1, delay = 0) {
@@ -85,6 +124,7 @@ export class SoundEffects {
   }
 
   playNow(kind) {
+    if ((kind === 'move' || kind === 'capture') && this.playSample(kind)) return;
     if (kind === 'move') this.playWoodImpact(0.65);
     if (kind === 'capture') {
       this.playWoodImpact(1.25);

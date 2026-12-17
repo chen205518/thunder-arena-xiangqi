@@ -202,12 +202,25 @@ test('落棋音效等待音频恢复后播放，并包含手机可听的中高�
   });
 });
 
+test('真实音频素材就绪时分别播放落子和吃子录音', () => {
+  const { context, calls } = createAudioContext('running');
+  const sound = new SoundEffects();
+  sound.context = context;
+  sound.buffers.set('move', { id: 'wood-move-recording' });
+  sound.buffers.set('capture', { id: 'wood-capture-recording' });
+  sound.play('move');
+  sound.play('capture');
+  assert.deepEqual(calls.sources.map(source => source.buffer.id), ['wood-move-recording', 'wood-capture-recording']);
+  assert.equal(calls.oscillators.length, 0);
+});
+
 test('Safari 中断状态可以恢复并立即播放吃子碰撞', async () => {
   const { context, calls } = createAudioContext('interrupted');
   await withAudioContext(context, async () => {
     const sound = new SoundEffects();
     assert.equal(await sound.unlock(), true);
     sound.play('capture');
+    await new Promise(resolve => setImmediate(resolve));
     assert.equal(calls.resumes, 1);
     assert.equal(calls.sources.length, 2);
     assert.equal(calls.oscillators.length, 6);
