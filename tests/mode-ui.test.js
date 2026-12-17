@@ -6,7 +6,7 @@ import { RANK_NAMES, rankStars } from '../src/rank.js';
 
 const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 
-function setupModeUI(sceneReady) {
+function setupModeUI(sceneReady, practice = false) {
   const node = () => {
     const element = {
       textContent: '',
@@ -30,7 +30,8 @@ function setupModeUI(sceneReady) {
     $: selector => elements[selector],
     icon: () => '',
     gameVariant: 'normal',
-    mode: 'home',
+    localPractice: practice,
+    mode: practice ? 'local' : 'home',
     myColor: 'red',
     scene: {},
     sceneReady,
@@ -64,4 +65,11 @@ test('三维资源就绪前显示准备状态并禁用开局按钮', () => {
   assert.equal(elements['#create-btn'].disabled, true);
   assert.equal(elements['#join-btn'].disabled, true);
   assert.equal(elements['#local-btn'].disabled, true);
+});
+
+test('本地双人练习显示独立模式说明，不显示 AI 段位规则', () => {
+  const elements = setupModeUI(true, true);
+  assert.equal(elements['.voice-rule b'].textContent, '本地双人 · 无语音');
+  assert.match(elements['.voice-rule > div:nth-child(2) > span'].innerHTML, /同一设备轮流走棋/);
+  assert.doesNotMatch(elements['.voice-rule > div:nth-child(2) > span'].innerHTML, /AI 越强/);
 });

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { RED, BLACK } from '../src/rules.js';
 
 const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-const functions = source.match(/function isAiGame\(\) \{[\s\S]*?\n\}\n\nfunction closeModal/)[0].replace(/\n\nfunction closeModal$/, '');
+const functions = source.slice(source.indexOf('function isAiGame'), source.indexOf('let modalDismissible'));
 
 function createContext() {
   const calls = [];
@@ -14,6 +14,7 @@ function createContext() {
   const context = vm.createContext({
     mode: 'local',
     gameVariant: 'normal',
+    localPractice: false,
     game: { turn: BLACK, winner: null, moveNumber: 1 },
     rankRecord: { rankIndex: 0 },
     scene: { intro: null },
@@ -68,6 +69,15 @@ test('推镜、暂停和非人机模式不会触发 AI', async () => {
   await context.scheduleAiTurn();
   context.clockBlocked = () => false;
   context.gameVariant = 'voice';
+  await context.scheduleAiTurn();
+  assert.equal(calls.length, 0);
+});
+
+test('本地双人练习不会触发 AI', async () => {
+  const { context, calls } = createContext();
+  assert.equal(context.isAiGame(), true);
+  context.localPractice = true;
+  assert.equal(context.isAiGame(), false);
   await context.scheduleAiTurn();
   assert.equal(calls.length, 0);
 });

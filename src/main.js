@@ -112,6 +112,7 @@ const voiceGate = new VoiceGate();
 let game = createGame();
 let mode = 'home';
 let gameVariant = 'voice';
+let localPractice = false;
 let rankRecord = loadRankRecord();
 let rankResultRecorded = false;
 let voiceOwner = null;
@@ -332,7 +333,10 @@ function updateVoiceModeUI() {
   const title = $('.voice-rule b');
   const description = $('.voice-rule > div:nth-child(2) > span');
   if (!title || !description) return;
-  if (gameVariant === 'normal') {
+  if (localPractice && mode === 'local') {
+    title.textContent = '本地双人 · 无语音';
+    description.innerHTML = '同一设备轮流走棋 · 不计入人机段位';
+  } else if (gameVariant === 'normal') {
     title.textContent = `雷霆试炼 · ${RANK_NAMES[rankRecord.rankIndex]}`;
     description.innerHTML = '单机六段关卡，段位越高，AI 越强<br>你执红先行，胜利三星后升段';
   } else if (gameVariant === 'pro') {
@@ -443,7 +447,7 @@ function tickClock() {
 setInterval(tickClock, 100);
 
 function isAiGame() {
-  return mode === 'local' && gameVariant === 'normal';
+  return mode === 'local' && gameVariant === 'normal' && !localPractice;
 }
 
 function cancelAiTurn() {
@@ -478,19 +482,30 @@ async function scheduleAiTurn() {
   }
 }
 
-function closeModal() { $('#modal-root').innerHTML = ''; }
-function modal(content, className = '') {
+let modalDismissible = true;
+function closeModal() {
+  modalDismissible = true;
+  $('#modal-root').innerHTML = '';
+}
+function dismissModal() {
+  if (modalDismissible) closeModal();
+}
+function modal(content, className = '', dismissible = true) {
+  modalDismissible = dismissible;
   $('#modal-root').innerHTML = `<div class="modal-backdrop ${className}"><section class="modal" role="dialog" aria-modal="true">${content}</section></div>`;
-  $('.modal-backdrop').addEventListener('click', event => { if (event.target === $('.modal-backdrop')) closeModal(); });
+  $('.modal-backdrop').addEventListener('click', event => { if (event.target === $('.modal-backdrop')) dismissModal(); });
 }
 
 function showHelp() {
-  const voiceHelp = gameVariant === 'normal'
-    ? '普通模式为单人人机试炼。你执红先行，AI 执黑；六段逐步提高计算深度并减少失误，每局胜利获得一星，三星升段。'
-    : gameVariant === 'pro'
-      ? '首次吃子后获得实时麦权，可持续发言，另一方静音；对方再次吃子后麦权切换。'
-      : '吃子后长按录音、松开发送，最长 10 秒；录音时左滑后松开可取消本次并重录，选择不发送则对方直接行棋。';
-  const modeHelp = gameVariant === 'normal' ? '雷霆试炼 · 六段人机' : gameVariant === 'pro' ? '雷霆麦权 · 实时发言' : '雷霆语音 · 吃子传音';
+  const practice = mode === 'local' && localPractice;
+  const voiceHelp = practice
+    ? '两名玩家在同一台设备上轮流走棋，不启用 AI、语音或人机段位。'
+    : gameVariant === 'normal'
+      ? '普通模式为单人人机试炼。你执红先行，AI 执黑；六段逐步提高计算深度并减少失误，每局胜利获得一星，三星升段。'
+      : gameVariant === 'pro'
+        ? '首次吃子后获得实时麦权，可持续发言，另一方静音；对方再次吃子后麦权切换。'
+        : '吃子后长按录音、松开发送，最长 10 秒；录音时左滑后松开可取消本次并重录，选择不发送则对方直接行棋。';
+  const modeHelp = practice ? '本地双人 · 同屏练习' : gameVariant === 'normal' ? '雷霆试炼 · 六段人机' : gameVariant === 'pro' ? '雷霆麦权 · 实时发言' : '雷霆语音 · 吃子传音';
   const fourthHelp = gameVariant === 'normal'
     ? '<span>04</span><b>本地双人练习</b><p>也可从首页进入本地双人对弈，在同一台设备上轮流走棋，熟悉棋盘与规则。</p>'
     : '<span>04</span><b>邀请好友交锋</b><p>创建房间并分享六位房间码。双方使用新版 Chrome、Edge 或 Safari，并允许麦克风权限。</p>';
@@ -584,12 +599,13 @@ async function startOnline(host, code) {
   setupRoom(host, code);
 }
 
-function enterGame(nextMode, color = RED) {
+function enterGame(nextMode, color = RED, practice = false) {
   const fromHome = mode === 'home';
   const continueIntro = Boolean(scene?.intro && nextMode === 'online');
   const transitionId = ++homeTransitionId;
   cancelAiTurn();
   mode = nextMode;
+  localPractice = nextMode === 'local' && practice;
   myColor = color;
   game = createGame();
   gameSnapshots = [structuredClone(game)];
@@ -968,7 +984,7 @@ function showUndoDialog() {
     toast(`${undoColorName(requester)}悔棋申请已发送，等待对方审批`);
     return;
   }
-  modal(`<div class="modal-kicker">UNDO REQUEST</div><h2>${undoColorName(requester)}申请悔棋</h2><p class="modal-desc">将撤回 ${plies} 手棋，恢复到${undoColorName(requester)}最近一手之前。<br>接受后消耗 1 次悔棋次数；拒绝则累计 1 次拒绝。</p><div class="undo-summary"><span>剩余悔棋 ${3 - undoState[requester].used} 次</span><span>已被拒绝 ${undoState[requester].rejected} / 3 次</span></div><div class="undo-choice"><button id="undo-approve">接受</button><button id="undo-reject" class="reject">拒绝</button></div>`);
+  modal(`<div class="modal-kicker">UNDO REQUEST</div><h2>${undoColorName(requester)}申请悔棋</h2><p class="modal-desc">将撤回 ${plies} 手棋，恢复到${undoColorName(requester)}最近一手之前。<br>接受后消耗 1 次悔棋次数；拒绝则累计 1 次拒绝。</p><div class="undo-summary"><span>剩余悔棋 ${3 - undoState[requester].used} 次</span><span>已被拒绝 ${undoState[requester].rejected} / 3 次</span></div><div class="undo-choice"><button id="undo-approve">接受</button><button id="undo-reject" class="reject">拒绝</button></div>`, '', false);
   $('#undo-approve').addEventListener('click', () => respondUndo(true));
   $('#undo-reject').addEventListener('click', () => respondUndo(false));
 }
@@ -1072,7 +1088,7 @@ function showPauseDialog() {
     toast(`${undoColorName(requester)}暂停申请已发送`);
     return;
   }
-  modal(`<div class="modal-kicker">PAUSE REQUEST</div><h2>${undoColorName(requester)}申请暂停</h2><p class="modal-desc">接受后，对局将暂停 60 秒，双方棋钟停止计时。<br>倒计时结束会自动继续，也可以提前恢复。</p><div class="undo-choice"><button id="pause-approve">接受</button><button id="pause-reject" class="reject">拒绝</button></div>`);
+  modal(`<div class="modal-kicker">PAUSE REQUEST</div><h2>${undoColorName(requester)}申请暂停</h2><p class="modal-desc">接受后，对局将暂停 60 秒，双方棋钟停止计时。<br>倒计时结束会自动继续，也可以提前恢复。</p><div class="undo-choice"><button id="pause-approve">接受</button><button id="pause-reject" class="reject">拒绝</button></div>`, '', false);
   $('#pause-approve').addEventListener('click', () => respondPause(true));
   $('#pause-reject').addEventListener('click', () => respondPause(false));
 }
@@ -1345,7 +1361,7 @@ $('#create-btn').addEventListener('click', () => {
   else { prepareVoiceIfNeeded(); startOnline(true); }
 });
 $('#join-btn').addEventListener('click', () => showJoin());
-$('#local-btn').addEventListener('click', () => { sound.unlock(); prepareVoiceIfNeeded(); enterGame('local'); });
+$('#local-btn').addEventListener('click', () => { sound.unlock(); prepareVoiceIfNeeded(); enterGame('local', RED, true); });
 document.querySelectorAll('[data-game-mode]').forEach(button => button.addEventListener('click', () => {
   gameVariant = button.dataset.gameMode;
   updateVoiceModeUI();
@@ -1389,7 +1405,7 @@ document.addEventListener('keydown', event => {
   if ((event.code === 'Enter' || event.code === 'Space') && sound.enabled) sound.unlock();
   if ((event.code === 'Enter' || event.code === 'Space') && gameVariant !== 'normal') voice.unlock();
 }, { capture: true });
-document.addEventListener('keydown', event => { if (event.key === 'Escape') closeModal(); });
+document.addEventListener('keydown', event => { if (event.key === 'Escape') dismissModal(); });
 
 function updateOrientationUI() {
   const blocked = phoneLandscapeQuery.matches;
