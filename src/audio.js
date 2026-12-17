@@ -2,49 +2,89 @@ export class SoundEffects {
   constructor() {
     this.enabled = true;
     this.context = null;
+    this.master = null;
   }
 
-  unlock() {
-    if (!this.context) this.context = new (window.AudioContext || window.webkitAudioContext)();
-    if (this.context.state === 'suspended') this.context.resume();
+  async unlock() {
+    try {
+      if (this.context?.state === 'closed') {
+        this.context = null;
+        this.master = null;
+      }
+      if (!this.context) {
+        const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
+        if (!Context) return false;
+        this.context = new Context();
+      }
+      if (!this.master) {
+        this.master = this.context.createGain();
+        this.master.gain.value = 0.9;
+        this.master.connect(this.context.destination);
+      }
+      if (this.context.state !== 'running') await this.context.resume();
+      return this.context.state === 'running';
+    } catch {
+      return false;
+    }
+  }
+
+  play(kind) {
+    if (!this.enabled) return;
+    if (this.context?.state === 'running') {
+      this.playNow(kind);
+      return;
+    }
+    this.unlock().then(unlocked => {
+      if (unlocked && this.enabled) this.playNow(kind);
+    }).catch(() => {});
   }
 
   playWoodImpact(strength = 1, delay = 0) {
+    const output = this.master || this.context.destination;
     const now = this.context.currentTime + delay;
-    const length = Math.floor(this.context.sampleRate * 0.065);
+    const length = Math.floor(this.context.sampleRate * 0.075);
     const buffer = this.context.createBuffer(1, length, this.context.sampleRate);
     const data = buffer.getChannelData(0);
     for (let index = 0; index < length; index++) {
-      const decay = Math.exp(-index / (length * 0.22));
+      const decay = Math.exp(-index / (length * 0.2));
       data[index] = (Math.random() * 2 - 1) * decay;
     }
     const source = this.context.createBufferSource();
     source.buffer = buffer;
     const filter = this.context.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.value = 1050 + strength * 180;
-    filter.Q.value = 0.75;
+    filter.frequency.value = 1350 + strength * 220;
+    filter.Q.value = 0.7;
     const noiseGain = this.context.createGain();
-    noiseGain.gain.setValueAtTime(0.16 * strength, now);
-    noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
-    source.connect(filter).connect(noiseGain).connect(this.context.destination);
+    noiseGain.gain.setValueAtTime(0.19 * strength, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
+    source.connect(filter).connect(noiseGain).connect(output);
     source.start(now);
 
     const knock = this.context.createOscillator();
     knock.type = 'triangle';
-    knock.frequency.setValueAtTime(175 + strength * 35, now);
-    knock.frequency.exponentialRampToValueAtTime(62, now + 0.09);
+    knock.frequency.setValueAtTime(680 + strength * 120, now);
+    knock.frequency.exponentialRampToValueAtTime(170 + strength * 35, now + 0.085);
     const knockGain = this.context.createGain();
-    knockGain.gain.setValueAtTime(0.12 * strength, now);
+    knockGain.gain.setValueAtTime(0.19 * strength, now);
     knockGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
-    knock.connect(knockGain).connect(this.context.destination);
+    knock.connect(knockGain).connect(output);
     knock.start(now);
-    knock.stop(now + 0.12);
+    knock.stop(now + 0.13);
+
+    const ring = this.context.createOscillator();
+    ring.type = 'sine';
+    ring.frequency.setValueAtTime(1320 + strength * 160, now);
+    ring.frequency.exponentialRampToValueAtTime(820, now + 0.06);
+    const ringGain = this.context.createGain();
+    ringGain.gain.setValueAtTime(0.085 * strength, now);
+    ringGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
+    ring.connect(ringGain).connect(output);
+    ring.start(now);
+    ring.stop(now + 0.09);
   }
 
-  play(kind) {
-    if (!this.enabled) return;
-    this.unlock();
+  playNow(kind) {
     if (kind === 'move') this.playWoodImpact(0.65);
     if (kind === 'capture') {
       this.playWoodImpact(1.25);
@@ -52,22 +92,23 @@ export class SoundEffects {
     }
     const patterns = {
       select: [[420, 0.04, 0.025]],
-      move: [[180, 0.07, 0.05], [260, 0.08, 0.04]],
-      capture: [[120, 0.15, 0.1], [75, 0.22, 0.08], [420, 0.08, 0.04]],
+      move: [],
+      capture: [[180, 0.12, 0.065], [720, 0.09, 0.04]],
       check: [[330, 0.12, 0.06], [440, 0.12, 0.06], [550, 0.2, 0.05]],
       win: [[262, 0.18, 0.05], [330, 0.18, 0.05], [392, 0.18, 0.05], [523, 0.5, 0.06]],
       voice: [[620, 0.08, 0.04], [820, 0.12, 0.04]],
     };
+    const output = this.master || this.context.destination;
     let offset = 0;
-    for (const [frequency, duration, volume] of patterns[kind] || patterns.move) {
+    for (const [frequency, duration, volume] of patterns[kind] || []) {
       const oscillator = this.context.createOscillator();
       const gain = this.context.createGain();
-      oscillator.type = kind === 'capture' ? 'sawtooth' : 'sine';
+      oscillator.type = kind === 'capture' ? 'triangle' : 'sine';
       oscillator.frequency.value = frequency;
       gain.gain.setValueAtTime(0, this.context.currentTime + offset);
       gain.gain.linearRampToValueAtTime(volume, this.context.currentTime + offset + 0.01);
       gain.gain.exponentialRampToValueAtTime(0.0001, this.context.currentTime + offset + duration);
-      oscillator.connect(gain).connect(this.context.destination);
+      oscillator.connect(gain).connect(output);
       oscillator.start(this.context.currentTime + offset);
       oscillator.stop(this.context.currentTime + offset + duration);
       offset += duration * 0.7;
@@ -100,16 +141,28 @@ export class VoiceMessenger {
     if (this.stream) for (const track of this.stream.getAudioTracks()) track.enabled = enabled;
   }
 
-  playStream(stream) {
+  async playStream(stream) {
     this.stopProAudio();
-    if (this.audioContext) {
-      this.remoteSource = this.audioContext.createMediaStreamSource(stream);
-      this.remoteSource.connect(this.audioContext.destination);
-      return;
+    if (!stream || (typeof stream.getAudioTracks === 'function' && stream.getAudioTracks().length === 0)) return false;
+    if (await this.unlock()) {
+      try {
+        this.remoteSource = this.audioContext.createMediaStreamSource(stream);
+        this.remoteSource.connect(this.audioContext.destination);
+        return true;
+      } catch {}
     }
+    if (typeof Audio !== 'function') return false;
     this.remoteAudio = new Audio();
+    this.remoteAudio.autoplay = true;
+    this.remoteAudio.playsInline = true;
     this.remoteAudio.srcObject = stream;
-    this.remoteAudio.play().catch(() => {});
+    try {
+      await this.remoteAudio.play();
+      return true;
+    } catch {
+      this.stopProAudio();
+      return false;
+    }
   }
 
   stopProAudio() {
@@ -136,11 +189,18 @@ export class VoiceMessenger {
   }
 
   async unlock() {
-    const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
-    if (!Context) return false;
-    if (!this.audioContext) this.audioContext = new Context();
-    if (this.audioContext.state === 'suspended') await this.audioContext.resume();
-    return this.audioContext.state === 'running';
+    try {
+      if (this.audioContext?.state === 'closed') this.audioContext = null;
+      if (!this.audioContext) {
+        const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
+        if (!Context) return false;
+        this.audioContext = new Context();
+      }
+      if (this.audioContext.state !== 'running') await this.audioContext.resume();
+      return this.audioContext.state === 'running';
+    } catch {
+      return false;
+    }
   }
 
   async prepare() {
@@ -212,12 +272,12 @@ export class VoiceMessenger {
 
   async receive({ data, mime, moveNumber }) {
     this.stopPlayback();
-    if (this.audioContext) {
+    if (await this.unlock()) {
       try {
         const buffer = await this.audioContext.decodeAudioData(data.slice(0));
         const audio = { onended: null };
         const play = async () => {
-          if (this.audioContext.state === 'suspended') await this.audioContext.resume();
+          if (!await this.unlock()) throw new Error('音频播放尚未解锁');
           const source = this.audioContext.createBufferSource();
           source.buffer = buffer;
           source.connect(this.audioContext.destination);
@@ -227,11 +287,17 @@ export class VoiceMessenger {
           };
           this.activeSource = source;
           source.start();
+          return true;
         };
         await play();
         this.onIncoming({ playing: true, play, audio, moveNumber });
         return;
       } catch {}
+    }
+    if (typeof Audio !== 'function') {
+      const audio = { onended: null };
+      this.onIncoming({ playing: false, play: async () => { throw new Error('当前浏览器无法播放音频'); }, audio, moveNumber });
+      return;
     }
     const blob = new Blob([data], { type: mime || 'audio/webm' });
     if (this.incomingUrl) URL.revokeObjectURL(this.incomingUrl);

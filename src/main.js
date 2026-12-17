@@ -38,8 +38,8 @@ $('#app').innerHTML = `
   <div class="noise"></div>
   <header class="topbar">
     <button class="brand" id="brand-home" aria-label="返回首页"><span class="brand-seal">雷</span><span><b>雷霆象棋</b><small>THUNDER ARENA</small></span></button>
-    <div class="home-nav"><span class="season"><i></i> 双人棋境 · 现已开放</span><button class="icon-button" id="help-btn" title="玩法说明">${icon('help')}</button><button class="icon-button sound-button" title="切换音效">${icon('sound')}</button></div>
-    <div class="game-nav hidden"><div class="room-pill" id="room-pill"></div><button class="icon-button" id="pause-btn" title="申请暂停">${icon('pause')}</button><button class="icon-button" id="flip-btn" title="复位机位">${icon('camera')}</button><button class="icon-button sound-button" title="切换音效">${icon('sound')}</button><button class="icon-button" id="game-help-btn" title="玩法说明">${icon('help')}</button></div>
+    <div class="home-nav"><span class="season"><i></i> 双人棋境 · 现已开放</span><button class="icon-button" id="help-btn" title="玩法说明">${icon('help')}</button><button class="icon-button sound-button" title="关闭音效" aria-label="关闭音效" aria-pressed="true">${icon('sound')}</button></div>
+    <div class="game-nav hidden"><div class="room-pill" id="room-pill"></div><button class="icon-button" id="pause-btn" title="申请暂停">${icon('pause')}</button><button class="icon-button" id="flip-btn" title="复位机位">${icon('camera')}</button><button class="icon-button sound-button" title="关闭音效" aria-label="关闭音效" aria-pressed="true">${icon('sound')}</button><button class="icon-button" id="game-help-btn" title="玩法说明">${icon('help')}</button></div>
   </header>
 
   <main id="home-screen" class="home-screen">
@@ -132,6 +132,7 @@ let pendingPause = null;
 let pauseWaiting = false;
 let proCallStarting = false;
 let proRemotePlaying = false;
+let pendingProStream = null;
 let voicePromptMove = null;
 let holdRecording = false;
 let releaseRequested = false;
@@ -144,6 +145,7 @@ let aiTurnToken = 0;
 let aiThinking = false;
 let homeTransitionId = 0;
 let currentReplay = null;
+let incomingTimer = null;
 let toastTimer;
 const phoneLandscapeQuery = window.matchMedia('(orientation: landscape) and (max-height: 520px) and (max-width: 1000px) and (pointer: coarse)');
 
@@ -181,14 +183,29 @@ const voice = new VoiceMessenger({
   onIncoming({ playing, play, audio, moveNumber }) {
     voiceGate.lock(moveNumber, '对方语音播放中，结束后才能行棋');
     currentReplay = async () => {
-      try { await play(); $('#incoming-state').textContent = '正在播放…'; } catch { toast('请再次点击播放'); }
+      try {
+        const started = await play();
+        if (started === false) throw new Error('音频播放尚未解锁');
+        $('.incoming-voice b').textContent = '对方传来语音';
+        $('#incoming-state').textContent = '正在播放…播放结束后才能行棋';
+        $('#replay-voice').classList.add('hidden');
+        clearTimeout(incomingTimer);
+        incomingTimer = setTimeout(hideIncomingVoice, 13000);
+      } catch {
+        showAudioUnlock('对方语音已收到，轻触后即可收听');
+      }
     };
     $('#incoming-voice').classList.remove('hidden');
+    $('.incoming-voice b').textContent = '对方传来语音';
     $('#incoming-state').textContent = playing ? '正在播放…播放结束后才能行棋' : '点击播放，听完后才能行棋';
+    $('#replay-voice').innerHTML = `${icon('play')} 播放`;
     $('#replay-voice').classList.toggle('hidden', playing);
+    if (!playing) showAudioUnlock('对方语音已收到，轻触后即可收听');
     sound.play('voice');
     audio.onended = () => {
+      $('.incoming-voice b').textContent = '对方传来语音';
       $('#incoming-state').textContent = '播放完毕，可以行棋';
+      $('#replay-voice').innerHTML = `${icon('play')} 重听`;
       $('#replay-voice').classList.remove('hidden');
       if (voiceGate.release(moveNumber)) {
         updateUI();
@@ -196,7 +213,10 @@ const voice = new VoiceMessenger({
       }
     };
     updateUI();
-    setTimeout(() => $('#incoming-voice').classList.add('hidden'), 13000);
+    if (playing) {
+      clearTimeout(incomingTimer);
+      incomingTimer = setTimeout(hideIncomingVoice, 13000);
+    }
   },
 });
 
@@ -205,6 +225,38 @@ function toast(message) {
   $('#toast').textContent = message;
   $('#toast').classList.add('show');
   toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 2600);
+}
+
+function hideIncomingVoice() {
+  clearTimeout(incomingTimer);
+  $('#incoming-voice').classList.add('hidden');
+}
+
+function showAudioUnlock(message) {
+  clearTimeout(incomingTimer);
+  $('#incoming-voice').classList.remove('hidden');
+  $('.incoming-voice b').textContent = '轻触开启对方声音';
+  $('#incoming-state').textContent = message;
+  $('#replay-voice').classList.remove('hidden');
+  $('#replay-voice').innerHTML = `${icon('sound')} 开启声音`;
+}
+
+async function playProStream(stream) {
+  pendingProStream = stream;
+  const played = await voice.playStream(stream);
+  if (pendingProStream !== stream || gameVariant !== 'pro' || voiceOwner === myColor || mode !== 'online') {
+    voice.stopProAudio();
+    return false;
+  }
+  proRemotePlaying = played;
+  if (played) {
+    hideIncomingVoice();
+  } else {
+    showAudioUnlock('对方语音已就绪，轻触后即可收听');
+    currentReplay = () => playProStream(stream);
+  }
+  updateVoiceModeUI();
+  return played;
 }
 
 function lockVoiceTurn(moveNumber, reason = '等待对方吃子语音，播放结束后才能行棋') {
@@ -238,6 +290,10 @@ function setVoiceOwner(owner, force = false) {
 
 function syncProVoice(force = false) {
   if (gameVariant !== 'pro' || mode === 'home') {
+    pendingProStream = null;
+    proRemotePlaying = false;
+    hideIncomingVoice();
+    voice.stopProAudio();
     voice.setProEnabled(false);
     updateVoiceModeUI();
     return;
@@ -257,7 +313,9 @@ function syncProVoice(force = false) {
         }).finally(() => { proCallStarting = false; });
       }
     } else if (force) {
+      pendingProStream = null;
       proRemotePlaying = false;
+      hideIncomingVoice();
       room?.stopCall();
       voice.stopProAudio();
     }
@@ -494,11 +552,7 @@ function setupRoom(host, code) {
     onData: handleNetworkData,
     getMediaStream: () => voice.stream,
     onStream(stream) {
-      if (gameVariant === 'pro' && voiceOwner !== myColor) {
-        proRemotePlaying = true;
-        voice.playStream(stream);
-        updateVoiceModeUI();
-      }
+      if (gameVariant === 'pro' && voiceOwner !== myColor) playProStream(stream);
     },
     onMediaState(message) {
       toast(message);
@@ -508,6 +562,8 @@ function setupRoom(host, code) {
     onError(message) { toast(message); if (!room?.connected) closeModal(); },
     onDisconnect() {
       if (mode !== 'online') return;
+      pendingProStream = null;
+      hideIncomingVoice();
       room?.stopCall();
       voice.stopProAudio();
       proRemotePlaying = false;
@@ -546,6 +602,8 @@ function enterGame(nextMode, color = RED) {
   voiceOwnerByMove = { 0: null };
   voice.stopProAudio();
   proRemotePlaying = false;
+  pendingProStream = null;
+  hideIncomingVoice();
   voice.setProEnabled(false);
   updateVoiceModeUI();
   prepareVoiceIfNeeded();
@@ -607,7 +665,8 @@ function goHome() {
   $('#game-screen').classList.add('hidden');
   $('.home-nav').classList.remove('hidden');
   $('.game-nav').classList.add('hidden');
-  $('#incoming-voice').classList.add('hidden');
+  pendingProStream = null;
+  hideIncomingVoice();
   if (scene) { scene.interactive = false; scene.setHome(true); scene.syncPieces(game.pieces, false); scene.setSelected(null); scene.showLastMove(null); }
   window.history.replaceState(null, '', location.pathname);
 }
@@ -743,6 +802,8 @@ function receiveSync(remoteGame, reset = false, rollback = false, meta = null) {
   const previousVariant = gameVariant;
   if (meta?.variant) gameVariant = meta.variant;
   if (previousVariant !== gameVariant && gameVariant !== 'pro') {
+    pendingProStream = null;
+    hideIncomingVoice();
     room?.stopCall();
     voice.stopProAudio();
     proRemotePlaying = false;
@@ -764,7 +825,8 @@ function receiveSync(remoteGame, reset = false, rollback = false, meta = null) {
     voice.cancel();
     voice.stopPlayback();
     $('#voice-dock').classList.add('hidden');
-    $('#incoming-voice').classList.add('hidden');
+    pendingProStream = null;
+    hideIncomingVoice();
     endShown = false;
     closeModal();
     gameSnapshots = gameSnapshots.slice(0, game.moveNumber + 1);
@@ -949,7 +1011,8 @@ function respondUndo(approved) {
   voice.cancel();
   voice.stopPlayback();
   $('#voice-dock').classList.add('hidden');
-  $('#incoming-voice').classList.add('hidden');
+  pendingProStream = null;
+  hideIncomingVoice();
   endShown = false;
   selected = null;
   legalMoves = [];
@@ -1152,6 +1215,8 @@ function restartGame() {
   voiceOwnerByMove = { 0: null };
   voice.stopProAudio();
   proRemotePlaying = false;
+  pendingProStream = null;
+  hideIncomingVoice();
   voice.setProEnabled(false);
   updateVoiceModeUI();
   prepareVoiceIfNeeded();
@@ -1305,9 +1370,25 @@ $('#cancel-voice').addEventListener('click', cancelVoiceHold);
 $('#replay-voice').addEventListener('click', () => currentReplay?.());
 document.querySelectorAll('.sound-button').forEach(button => button.addEventListener('click', () => {
   sound.enabled = !sound.enabled;
-  document.querySelectorAll('.sound-button').forEach(item => { item.innerHTML = icon(sound.enabled ? 'sound' : 'mute'); item.classList.toggle('muted', !sound.enabled); });
-  if (sound.enabled) sound.play('select');
+  const label = sound.enabled ? '关闭音效' : '开启音效';
+  document.querySelectorAll('.sound-button').forEach(item => {
+    item.innerHTML = icon(sound.enabled ? 'sound' : 'mute');
+    item.classList.toggle('muted', !sound.enabled);
+    item.title = label;
+    item.setAttribute('aria-label', label);
+    item.setAttribute('aria-pressed', String(sound.enabled));
+  });
+  if (sound.enabled) sound.play('move');
+  toast(sound.enabled ? '音效已开启' : '音效已关闭');
 }));
+document.addEventListener('pointerdown', () => {
+  if (sound.enabled) sound.unlock();
+  if (gameVariant !== 'normal') voice.unlock();
+}, { capture: true, passive: true });
+document.addEventListener('keydown', event => {
+  if ((event.code === 'Enter' || event.code === 'Space') && sound.enabled) sound.unlock();
+  if ((event.code === 'Enter' || event.code === 'Space') && gameVariant !== 'normal') voice.unlock();
+}, { capture: true });
 document.addEventListener('keydown', event => { if (event.key === 'Escape') closeModal(); });
 
 function updateOrientationUI() {
