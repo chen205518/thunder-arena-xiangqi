@@ -84,6 +84,11 @@ $('#app').innerHTML = `
   </main>
 
   <div id="toast" class="toast" role="status"></div>
+  <div id="orientation-guide" class="orientation-guide" role="status" aria-label="请旋转至竖屏">
+    <div class="orientation-phone" aria-hidden="true"><span>雷</span></div>
+    <p>竖屏，更好落子</p>
+    <small>请旋转至竖屏<br>在莲境中从容对弈</small>
+  </div>
   <div id="modal-root"></div>
 `;
 
@@ -131,6 +136,7 @@ let endShown = false;
 let waitingForSync = false;
 let currentReplay = null;
 let toastTimer;
+const phoneLandscapeQuery = window.matchMedia('(orientation: landscape) and (max-height: 520px) and (max-width: 1000px) and (pointer: coarse)');
 
 const voice = new VoiceMessenger({
   onProgress(seconds) {
@@ -293,7 +299,7 @@ function resetClock() {
 }
 
 function clockBlocked() {
-  return mode === 'home' || game.winner || voiceGate.locked || pendingUndo || undoWaiting || pendingPause || pauseWaiting || (mode === 'online' && !room?.connected);
+  return mode === 'home' || game.winner || phoneLandscapeQuery.matches || voiceGate.locked || pendingUndo || undoWaiting || pendingPause || pauseWaiting || (mode === 'online' && !room?.connected);
 }
 
 function formatClock(ms) {
@@ -1186,6 +1192,15 @@ document.querySelectorAll('.sound-button').forEach(button => button.addEventList
   if (sound.enabled) sound.play('select');
 }));
 document.addEventListener('keydown', event => { if (event.key === 'Escape') closeModal(); });
+
+function updateOrientationUI() {
+  const blocked = phoneLandscapeQuery.matches;
+  for (const selector of ['.topbar', '#scene-wrap', '#home-screen', '#game-screen', '#modal-root']) {
+    $(selector).inert = blocked;
+  }
+}
+phoneLandscapeQuery.addEventListener('change', updateOrientationUI);
+updateOrientationUI();
 
 const inviteCode = new URLSearchParams(location.search).get('room');
 if (inviteCode && /^[A-Z0-9]{6}$/i.test(inviteCode)) showJoin(inviteCode);

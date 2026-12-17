@@ -528,7 +528,7 @@ h1 em::after { background: linear-gradient(90deg, transparent, #d48a55 8%, #d48a
   .home-actions .secondary-button, .home-actions .text-button { min-height: 38px; }
   .rank-profile { padding: 7px 12px; margin-bottom: 10px; }
 }
-@media (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 520px) and (orientation: landscape) and (min-width: 1000px) {
   #app { min-height: 0; }
   .topbar { height: 52px; padding: 0 16px; }
   .home-screen { inset: 52px 0 0; }
@@ -580,7 +580,7 @@ h1 em::after { background: linear-gradient(90deg, transparent, #d48a55 8%, #d48a
   .history-heading { margin-top: 10px; }
   .voice-rule { margin-top: 8px; padding: 8px; }
 }
-@media (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 520px) and (orientation: landscape) and (min-width: 1000px) {
   .hero { top: 50%; }
   h1 { font-size: clamp(21px, 6vh, 32px); }
   h1 br { display: none; }
@@ -708,7 +708,7 @@ h1 em::after { background: linear-gradient(90deg, transparent, #d48a55 8%, #d48a
   .hero .eyebrow { font-size: 8px; }
   .hero-desc { font-size: 10px; }
 }
-@media (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 520px) and (orientation: landscape) and (min-width: 1000px) {
   .topbar { margin: 0; left: 0; right: 0; height: 52px; border-radius: 0; border-width: 0 0 1px; }
   .hero { padding: 14px 16px; border-radius: 18px; background: linear-gradient(100deg, rgba(255,248,230,.7), rgba(255,248,230,.16)); }
   .hero .eyebrow { margin-bottom: 6px; }
@@ -716,6 +716,15 @@ h1 em::after { background: linear-gradient(90deg, transparent, #d48a55 8%, #d48a
   .mode-picker { padding: 3px; gap: 3px; }
   .mode-option { padding: 6px 3px; }
   .home-actions > .primary-button { border-radius: 12px; }
+}
+.orientation-guide { display: none; position: absolute; inset: 0; z-index: 5000; align-items: center; justify-content: center; flex-direction: column; padding: 28px; text-align: center; color: #75503a; background: radial-gradient(circle at 50% 25%, #f8eed5, #e8d5b1 65%, #c4b693); }
+.orientation-phone { position: relative; width: 64px; height: 108px; display: grid; place-items: center; border: 2px solid #b38a5d; border-radius: 16px; background: rgba(255,248,229,.5); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 14px 32px rgba(110,75,42,.12); transform: rotate(-90deg); }
+.orientation-phone::before { content: ""; position: absolute; top: 7px; width: 18px; height: 2px; border-radius: 2px; background: #b38a5d; }
+.orientation-phone span { font: 700 30px "KaiTi", "Noto Serif SC", serif; }
+.orientation-guide p { margin: 24px 0 8px; font: 600 clamp(22px, 5vh, 30px) "Noto Serif SC", serif; letter-spacing: .1em; }
+.orientation-guide small { color: #9b7654; font-size: 12px; line-height: 1.8; }
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 1000px) and (pointer: coarse) {
+  .orientation-guide { display: flex; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
