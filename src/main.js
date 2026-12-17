@@ -515,6 +515,7 @@ function startOnline(host, code) {
 
 function enterGame(nextMode, color = RED) {
   const fromHome = mode === 'home';
+  const continueIntro = Boolean(scene?.intro && nextMode === 'online');
   const transitionId = ++homeTransitionId;
   cancelAiTurn();
   mode = nextMode;
@@ -541,6 +542,7 @@ function enterGame(nextMode, color = RED) {
   voiceGate.reset();
   closeModal();
   document.body.classList.add('playing');
+  document.body.classList.toggle('entering', fromHome || continueIntro);
   $('#home-screen').classList.toggle('leaving', fromHome);
   $('#home-screen').classList.toggle('hidden', !fromHome);
   if (fromHome) {
@@ -556,11 +558,12 @@ function enterGame(nextMode, color = RED) {
   scene?.showLastMove(null);
   if (fromHome && scene) {
     scene.startIntro(color, () => {
+      document.body.classList.remove('entering');
       clockLastTick = performance.now();
       updateUI();
       scheduleAiTurn();
     });
-  } else {
+  } else if (!continueIntro) {
     scene?.setHome(false);
     if (nextMode === 'online' && color === BLACK) scene?.flip(BLACK);
   }
@@ -584,7 +587,7 @@ function goHome() {
   resetClock();
   selected = null;
   closeModal();
-  document.body.classList.remove('playing');
+  document.body.classList.remove('playing', 'entering');
   $('#home-screen').classList.remove('hidden', 'leaving');
   $('#game-screen').classList.add('hidden');
   $('.home-nav').classList.remove('hidden');

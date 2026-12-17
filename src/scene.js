@@ -183,10 +183,15 @@ export class ArenaScene {
     this.lotusFlowers = [];
     this.currentPieces = [];
     this.interactive = false;
+    this.isHome = true;
+    this.viewportRect = null;
+    this.canvasWidth = 0;
+    this.canvasHeight = 0;
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0xe5d6b9, 0.021);
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    this.renderer.autoClear = false;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.8));
     this.renderer.setClearColor(0xe9d9b9, 0);
     this.renderer.shadowMap.enabled = true;
@@ -514,9 +519,25 @@ export class ArenaScene {
     this.scene.add(this.petals);
   }
 
+  setPointerFromEvent(event) {
+    if (!this.viewportRect) return false;
+    const canvas = this.renderer.domElement.getBoundingClientRect();
+    const viewport = this.viewportRect;
+    const x = event.clientX - canvas.left - viewport.x;
+    const y = event.clientY - canvas.top - viewport.y;
+    if (x < 0 || y < 0 || x > viewport.width || y > viewport.height) return false;
+    this.pointer.set((x / viewport.width) * 2 - 1, -(y / viewport.height) * 2 + 1);
+    return true;
+  }
+
   bindPointer() {
     let down = null;
     this.renderer.domElement.addEventListener('pointerdown', event => {
+      if (this.intro || !this.setPointerFromEvent(event)) {
+        down = null;
+        this.cameraDragging = false;
+        return;
+      }
       down = { x: event.clientX, y: event.clientY };
       this.cameraDragging = true;
       this.renderer.domElement.setPointerCapture(event.pointerId);
@@ -532,9 +553,7 @@ export class ArenaScene {
       this.dragViewTarget = { x: 0, y: 0 };
       const distance = Math.hypot(event.clientX - down.x, event.clientY - down.y);
       down = null;
-      if (distance > 6 || !this.interactive) return;
-      const rect = this.renderer.domElement.getBoundingClientRect();
-      this.pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+      if (distance > 6 || !this.interactive || !this.setPointerFromEvent(event)) return;
       this.raycaster.setFromCamera(this.pointer, this.camera);
       const point = new THREE.Vector3();
       if (this.raycaster.ray.intersectPlane(this.boardPlane, point)) {
@@ -620,15 +639,49 @@ export class ArenaScene {
     }
   }
 
+  getViewportRect(home = this.isHome) {
+    const width = this.container.clientWidth;
+    const height = this.container.clientHeight;
+    const mobile = width <= 800;
+    if (home) {
+      return mobile
+        ? { x: 0, y: height * 0.38, width, height: height * 0.68 }
+        : { x: 0, y: 0, width, height };
+    }
+    if (mobile) {
+      const panel = this.container.parentElement?.querySelector('.battle-panel');
+      const panelHeight = panel?.clientHeight || 150;
+      return { x: 0, y: 64, width, height: Math.max(1, height - 64 - panelHeight) };
+    }
+    const compactLandscape = height <= 520 && width >= 1000;
+    const top = compactLandscape ? 52 : 64;
+    const panelWidth = compactLandscape ? 210 : width <= 1050 ? 240 : 280;
+    return { x: 0, y: top, width: Math.max(1, width - panelWidth), height: Math.max(1, height - top) };
+  }
+
+  applyViewport(rect) {
+    this.viewportRect = { ...rect };
+    this.camera.aspect = rect.width / rect.height;
+    this.camera.updateProjectionMatrix();
+    const bottom = this.container.clientHeight - rect.y - rect.height;
+    this.renderer.setViewport(rect.x, bottom, rect.width, rect.height);
+    this.renderer.setScissor(rect.x, bottom, rect.width, rect.height);
+    this.renderer.setScissorTest(true);
+  }
+
   startIntro(color = RED, onComplete = () => {}) {
     const mobile = this.container.clientWidth <= 800;
+    this.isHome = false;
     this.intro = {
       start: performance.now(),
       duration: 1100,
+      color,
       fromPosition: this.camera.position.clone(),
       fromTarget: this.controls.target.clone(),
       toPosition: new THREE.Vector3(0, mobile ? 21 : 15.5, color === RED ? (mobile ? 20 : 15.5) : (mobile ? -20 : -15.5)),
       toTarget: new THREE.Vector3(0, 0, 0.4),
+      fromViewport: { ...(this.viewportRect || this.getViewportRect(true)) },
+      toViewport: this.getViewportRect(false),
       onComplete,
     };
     this.interactive = false;
@@ -641,12 +694,16 @@ export class ArenaScene {
     if (!this.intro) return false;
     const intro = this.intro;
     const progress = THREE.MathUtils.clamp((now - intro.start) / intro.duration, 0, 1);
-    const ease = 1 - Math.pow(1 - progress, 3);
+    const ease = progress < 0.5 ? 4 * progress ** 3 : 1 - Math.pow(-2 * progress + 2, 3) / 2;
     this.camera.position.lerpVectors(intro.fromPosition, intro.toPosition, ease);
     this.controls.target.lerpVectors(intro.fromTarget, intro.toTarget, ease);
+    const viewport = {};
+    for (const key of ['x', 'y', 'width', 'height']) viewport[key] = THREE.MathUtils.lerp(intro.fromViewport[key], intro.toViewport[key], ease);
+    this.applyViewport(viewport);
     if (progress === 1) {
       this.camera.position.copy(intro.toPosition);
       this.controls.target.copy(intro.toTarget);
+      this.applyViewport(intro.toViewport);
       this.intro = null;
       this.controls.update();
       this.captureCameraBase();
@@ -657,6 +714,7 @@ export class ArenaScene {
   }
 
   setHome(value) {
+    this.isHome = value;
     this.intro = null;
     this.interactive = !value;
     const mobile = this.container.clientWidth <= 800;
@@ -667,6 +725,7 @@ export class ArenaScene {
       this.camera.position.set(0, mobile ? 21 : 15.5, mobile ? 20 : 15.5);
       this.controls.target.set(0, 0, 0.4);
     }
+    this.applyViewport(this.getViewportRect(value));
     this.controls.update();
     this.captureCameraBase();
   }
@@ -696,9 +755,22 @@ export class ArenaScene {
     const width = this.container.clientWidth;
     const height = this.container.clientHeight;
     if (!width || !height) return;
-    this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setSize(width, height);
+    if (width !== this.canvasWidth || height !== this.canvasHeight) {
+      this.canvasWidth = width;
+      this.canvasHeight = height;
+      this.renderer.setSize(width, height, false);
+    }
+    if (this.intro) {
+      const mobile = width <= 800;
+      this.intro.fromViewport = { ...this.viewportRect };
+      this.intro.toViewport = this.getViewportRect(false);
+      this.intro.fromPosition.copy(this.camera.position);
+      this.intro.fromTarget.copy(this.controls.target);
+      this.intro.toPosition.set(0, mobile ? 21 : 15.5, this.intro.color === RED ? (mobile ? 20 : 15.5) : (mobile ? -20 : -15.5));
+      this.intro.start = performance.now();
+    } else {
+      this.applyViewport(this.getViewportRect(this.isHome));
+    }
   }
 
   animate() {
@@ -742,6 +814,9 @@ export class ArenaScene {
       }
       return true;
     });
+    this.renderer.setScissorTest(false);
+    this.renderer.clear();
+    this.renderer.setScissorTest(true);
     this.renderer.render(this.scene, this.camera);
   }
 }
