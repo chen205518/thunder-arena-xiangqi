@@ -396,13 +396,13 @@ h1 em::after { background: linear-gradient(90deg, transparent, #d48a55 8%, #d48a
   h1 br { display: none; }
   h1 em { margin-left: .1em; }
   .hero-desc { font-size: 11px; line-height: 1.7; max-width: 360px; margin: 20px auto 18px; }
-  .home-actions { margin: 0 auto; width: min(350px, 100%); }
+  .home-actions { margin: 0 auto; width: min(350px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .mode-picker { width: min(350px, 100%); margin-left: auto; margin-right: auto; }
   .rank-profile { width: min(350px, 100%); margin-left: auto; margin-right: auto; }
   .mode-option { font-size: 11px; padding: 10px 4px; }
   .mode-option small { font-size: 8px; }
-  .home-actions > .primary-button { min-height: 53px; }
-  .home-actions .secondary-button, .home-actions .text-button { min-height: 44px; }
+  .home-actions > .primary-button { min-height: 53px; grid-column: 1 / -1; }
+  .home-actions .secondary-button, .home-actions .text-button { min-height: 44px; width: 100%; }
   .hero-features { justify-content: center; margin-top: 15px; }
   .board-caption, .home-footer { display: none; }
   .world-bg::after { background: linear-gradient(180deg, rgba(247,236,211,.85) 0%, rgba(244,230,200,.3) 48%, transparent 75%); }
@@ -506,6 +506,69 @@ h1 em::after { background: linear-gradient(90deg, transparent, #d48a55 8%, #d48a
     z-index: 1100;
   }
 }
+@media (max-width: 360px) {
+  .hero { left: 16px; right: 16px; }
+  .playing .topbar { padding: 0 8px; }
+  .game-nav { gap: 4px; }
+  .game-nav .icon-button { width: 28px; height: 28px; }
+  .room-pill { max-width: 112px; padding: 5px 6px; font-size: 8px; }
+  .battle-panel { padding-left: 10px; padding-right: 10px; }
+  .panel-actions { gap: 6px; }
+  .panel-actions button { font-size: 8px; }
+  .modal { padding: 24px 16px 20px; }
+}
+@media (max-height: 600px) and (max-width: 600px) {
+  #app { min-height: 0; }
+  .hero { top: 3%; }
+  .eyebrow { margin-bottom: 8px; }
+  .hero-desc { margin: 12px auto; font-size: 10px; }
+  .hero-features { display: none; }
+  .mode-option { padding-top: 7px; padding-bottom: 7px; }
+  .home-actions > .primary-button { min-height: 46px; }
+  .home-actions .secondary-button, .home-actions .text-button { min-height: 38px; }
+  .rank-profile { padding: 7px 12px; margin-bottom: 10px; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #app { min-height: 0; }
+  .topbar { height: 52px; padding: 0 16px; }
+  .home-screen { inset: 52px 0 0; }
+  .hero { left: 18px; right: auto; top: 50%; width: min(340px, 44vw); max-width: none; transform: translateY(-50%); text-align: left; }
+  .hero .eyebrow { justify-content: flex-start; margin-bottom: 6px; font-size: 8px; }
+  h1 { font-size: clamp(21px, 6vh, 32px); white-space: nowrap; }
+  .hero-desc, .hero-features, .rank-profile { display: none; }
+  .mode-picker { width: 100%; margin: 0 0 7px; gap: 5px; }
+  .mode-option { padding: 6px 3px; font-size: 10px; }
+  .mode-option small { display: none; }
+  .home-actions { width: 100%; margin: 0; gap: 6px; display: grid; grid-template-columns: 1fr 1fr; }
+  .home-actions > .primary-button { grid-column: 1 / -1; min-height: 40px; padding: 7px 10px; font-size: 12px; }
+  .home-actions > .primary-button small { display: none; }
+  .home-actions .secondary-button, .home-actions .text-button { min-height: 36px; padding: 6px 5px; font-size: 10px; }
+  .playing #scene-wrap { right: 210px; top: 52px; bottom: 0; }
+  .playing .topbar { padding: 0 12px; }
+  .turn-banner { top: 8px; left: calc((100% - 210px) / 2); padding: 6px 10px; }
+  .player-hud { min-width: 132px; padding: 5px 7px; gap: 6px; }
+  .player-hud.opponent { top: 60px; }
+  .player-hud.self { bottom: 10px; }
+  .player-avatar { width: 24px; height: 24px; font-size: 13px; }
+  .player-hud b { font-size: 8px; }
+  .player-hud small { font-size: 6px; }
+  .clock-block b { font-size: 15px; }
+  .clock-block small { font-size: 7px; }
+  .battle-panel { top: 52px; bottom: 0; width: 210px; height: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+  .panel-heading, .history-heading, .move-history, .captured-section { display: none; }
+  .battle-panel .voice-rule { margin: 0; padding: 6px 8px; }
+  .voice-rule-icon { height: 22px; }
+  .voice-rule span { display: none; }
+  .panel-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: auto; }
+  .panel-actions button:first-child { grid-column: 1 / -1; }
+  .panel-actions button { min-height: 36px; padding: 6px 3px; font-size: 9px; white-space: nowrap; }
+  .panel-actions button small { display: inline; font-size: 7px; }
+  .battle-panel .voice-dock, .battle-panel .incoming-voice { position: relative; inset: auto; width: 100%; margin: 0; transform: none; }
+  .toast { bottom: 14px; }
+  .modal-backdrop { padding: 12px; }
+  .modal { max-height: 92dvh; padding: 22px 24px; }
+  .modal h2 { font-size: 22px; }
+}
 @media (max-height: 720px) and (min-width: 701px) {
   .hero { top: 49%; }
   .eyebrow { margin-bottom: 14px; }
@@ -516,6 +579,14 @@ h1 em::after { background: linear-gradient(90deg, transparent, #d48a55 8%, #d48a
   .captured-section { padding: 10px 0; gap: 8px; }
   .history-heading { margin-top: 10px; }
   .voice-rule { margin-top: 8px; padding: 8px; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .hero { top: 50%; }
+  h1 { font-size: clamp(21px, 6vh, 32px); }
+  h1 br { display: none; }
+  h1 em { margin-left: .1em; }
+  .hero .eyebrow { margin-bottom: 6px; }
+  .board-caption, .home-footer { display: none; }
 }
 .topbar {
   background: rgba(249, 238, 214, .52);
