@@ -9,6 +9,7 @@ import { createClockState, advanceClock, completeClockMove, rewindClockIncrement
 import { getVoiceOwnerAfterMove, canUseLiveMicrophone } from './voice-mode.js';
 import { RANK_NAMES, STARS_PER_RANK, loadRankRecord, saveRankRecord, updateRankRecord, rankStars } from './rank.js';
 import { startVersionCheck } from './version-check.js';
+import { chooseAiMove } from './ai.js';
 
 const icons = {
   sword: '<svg viewBox="0 0 24 24"><path d="m14.5 4.5 5-2-2 5L9 17l-3 1 1-3 7.5-10.5Z"/><path d="m12 13 4 4M5 19l-2 2m4-4-4 4"/></svg>',
@@ -43,16 +44,16 @@ $('#app').innerHTML = `
 
   <main id="home-screen" class="home-screen">
     <section class="hero">
-      <div class="eyebrow"><span></span> 东方策略 · 立体交锋</div>
-      <h1>一子落下<br><em>万灵入局</em></h1>
-      <p class="hero-desc">经典象棋，焕然重生。轻触温润木棋，在枫涟莲境中运筹帷幄。<br>每一次吃子，都是一次掷地有声的宣言。</p>
+      <div class="eyebrow"><span></span> 雷霆棋境 · 声动开场</div>
+      <h1>雷霆一响<br><em>落子开麦</em></h1>
+      <p class="hero-desc">雷霆语音，声临棋境。与好友隔空交锋，或挑战六段人机。<br>落子有回响，开麦即主场。</p>
       <div class="rank-profile" id="rank-profile">
-        <div class="rank-emblem" id="rank-emblem">新</div><div class="rank-copy"><small>普通排位</small><b id="rank-name">新手</b><div class="rank-stars" id="rank-stars"></div></div><span id="rank-record">0 胜 0 负</span>
+        <div class="rank-emblem" id="rank-emblem">新</div><div class="rank-copy"><small>雷霆试炼 · 六段人机</small><b id="rank-name">新手</b><div class="rank-stars" id="rank-stars"></div></div><span id="rank-record">0 胜 0 负</span>
       </div>
       <div class="mode-picker" role="radiogroup" aria-label="游戏模式">
-        <button class="mode-option" data-game-mode="normal" role="radio" aria-checked="false">普通模式<small>六段排位 · 无语音</small></button>
-        <button class="mode-option active" data-game-mode="voice" role="radio" aria-checked="true">吃子传音<small>10 秒语音 · 回合解锁</small></button>
-        <button class="mode-option" data-game-mode="pro" role="radio" aria-checked="false">传音 PRO<small>实时麦权 · 吃子切换</small></button>
+        <button class="mode-option" data-game-mode="normal" role="radio" aria-checked="false">雷霆试炼<small>普通模式 · 六段人机</small></button>
+        <button class="mode-option active" data-game-mode="voice" role="radio" aria-checked="true">雷霆语音<small>吃子传音 · 10 秒</small></button>
+        <button class="mode-option" data-game-mode="pro" role="radio" aria-checked="false">雷霆麦权<small>传音 PRO · 实时发言</small></button>
       </div>
       <div class="home-actions">
         <button class="primary-button" id="create-btn">${icon('sword')}<span>创建在线对局<small>生成房间码 · 邀请好友</small></span>${icon('arrow')}</button>
@@ -134,6 +135,9 @@ let holdStartX = 0;
 let voiceTakeId = 0;
 let endShown = false;
 let waitingForSync = false;
+let aiTurnToken = 0;
+let aiThinking = false;
+let homeTransitionId = 0;
 let currentReplay = null;
 let toastTimer;
 const phoneLandscapeQuery = window.matchMedia('(orientation: landscape) and (max-height: 520px) and (max-width: 1000px) and (pointer: coarse)');
@@ -263,26 +267,34 @@ function updateVoiceModeUI() {
     button.setAttribute('aria-checked', String(active));
   });
   const title = $('.voice-rule b');
-  const description = $('.voice-rule > div > span');
+  const description = $('.voice-rule > div:nth-child(2) > span');
   if (!title || !description) return;
   if (gameVariant === 'normal') {
-    title.textContent = '普通模式';
-    description.innerHTML = '经典象棋 · 无语音';
+    title.textContent = `雷霆试炼 · ${RANK_NAMES[rankRecord.rankIndex]}`;
+    description.innerHTML = '单机六段关卡，段位越高，AI 越强<br>你执红先行，胜利三星后升段';
   } else if (gameVariant === 'pro') {
-    title.textContent = '传音 PRO · 实时麦权';
+    title.textContent = '雷霆麦权 · 传音 PRO';
     description.innerHTML = voiceOwner
       ? proRemotePlaying && voiceOwner !== myColor ? `正在接收${undoColorName(voiceOwner)}实时语音` : `${undoColorName(voiceOwner)}持续发言 · 另一方静音`
       : '首次吃子后获得实时麦权';
   } else {
-    title.textContent = '吃子传音';
+    title.textContent = '雷霆语音 · 吃子传音';
     description.innerHTML = '吃子后长按录音，松开发送<br>播放结束后对方才能行棋';
   }
   const profile = $('#rank-profile');
   profile.classList.toggle('hidden', gameVariant !== 'normal');
+  $('.rank-copy small').textContent = `雷霆试炼 · 第 ${rankRecord.rankIndex + 1} 关`;
   $('#rank-name').textContent = RANK_NAMES[rankRecord.rankIndex];
   $('#rank-emblem').textContent = RANK_NAMES[rankRecord.rankIndex][0];
   $('#rank-stars').innerHTML = rankStars(rankRecord).map(active => `<i class="${active ? 'active' : ''}">★</i>`).join('');
   $('#rank-record').textContent = `${rankRecord.wins} 胜 ${rankRecord.losses} 负`;
+  const solo = gameVariant === 'normal';
+  $('#create-btn').innerHTML = solo
+    ? `${icon('sword')}<span>开始人机试炼<small>挑战本段 AI · 单机开局</small></span>${icon('arrow')}`
+    : `${icon('sword')}<span>创建在线对局<small>生成房间码 · 邀请好友</small></span>${icon('arrow')}`;
+  $('#join-btn').classList.toggle('hidden', solo);
+  $('#local-btn').classList.toggle('wide-action', solo);
+  if (mode === 'local') updateUI();
 }
 
 function resetClock() {
@@ -299,7 +311,7 @@ function resetClock() {
 }
 
 function clockBlocked() {
-  return mode === 'home' || game.winner || phoneLandscapeQuery.matches || voiceGate.locked || pendingUndo || undoWaiting || pendingPause || pauseWaiting || (mode === 'online' && !room?.connected);
+  return mode === 'home' || Boolean(scene?.intro) || game.winner || phoneLandscapeQuery.matches || voiceGate.locked || pendingUndo || undoWaiting || pendingPause || pauseWaiting || (mode === 'online' && !room?.connected);
 }
 
 function formatClock(ms) {
@@ -309,7 +321,7 @@ function formatClock(ms) {
 
 function updateClockUI() {
   if (mode === 'home') return;
-  const selfColor = mode === 'online' ? myColor : game.turn;
+  const selfColor = mode === 'online' ? myColor : isAiGame() ? RED : game.turn;
   const opponentColor = opposite(selfColor);
   for (const [prefix, color] of [['self', selfColor], ['opponent', opponentColor]]) {
     const total = $(`#${prefix}-clock`);
@@ -324,7 +336,7 @@ function updateClockUI() {
   if (countdown) countdown.textContent = Math.ceil(clockState.pauseRemaining / 1000);
   const pauseButton = $('#pause-btn');
   if (pauseButton) {
-    const used = clockState.pauseUsed[mode === 'online' ? myColor : game.turn];
+    const used = clockState.pauseUsed[mode === 'online' ? myColor : isAiGame() ? RED : game.turn];
     pauseButton.title = clockState.paused ? '提前继续对局' : `申请 60 秒暂停 · 剩余 ${1 - used} 次`;
     pauseButton.classList.toggle('paused', clockState.paused);
   }
@@ -361,6 +373,42 @@ function tickClock() {
 
 setInterval(tickClock, 100);
 
+function isAiGame() {
+  return mode === 'local' && gameVariant === 'normal';
+}
+
+function cancelAiTurn() {
+  aiTurnToken += 1;
+  aiThinking = false;
+}
+
+async function scheduleAiTurn() {
+  if (!isAiGame() || game.turn !== BLACK || game.winner || aiThinking || clockBlocked()) return;
+  const token = ++aiTurnToken;
+  const moveNumber = game.moveNumber;
+  aiThinking = true;
+  updateUI();
+  try {
+    const move = await chooseAiMove(structuredClone(game), rankRecord.rankIndex);
+    if (token !== aiTurnToken || !isAiGame() || game.turn !== BLACK || game.moveNumber !== moveNumber || game.winner) return;
+    aiThinking = false;
+    if (clockBlocked()) { updateUI(); return; }
+    if (!move) {
+      game = { ...game, winner: RED, endReason: '无棋可走' };
+      updateUI();
+      setTimeout(showResult, 650);
+      return;
+    }
+    commitMove(move.pieceId, move.row, move.col);
+  } catch (error) {
+    console.error('AI 行棋失败：', error);
+    if (token !== aiTurnToken) return;
+    aiThinking = false;
+    updateUI();
+    toast('AI 暂时无法落子，请重试本关');
+  }
+}
+
 function closeModal() { $('#modal-root').innerHTML = ''; }
 function modal(content, className = '') {
   $('#modal-root').innerHTML = `<div class="modal-backdrop ${className}"><section class="modal" role="dialog" aria-modal="true">${content}</section></div>`;
@@ -369,11 +417,15 @@ function modal(content, className = '') {
 
 function showHelp() {
   const voiceHelp = gameVariant === 'normal'
-    ? '普通模式不包含语音功能，提供六段排位、经典象棋、棋钟和悔棋规则。'
+    ? '普通模式为单人人机试炼。你执红先行，AI 执黑；六段逐步提高计算深度并减少失误，每局胜利获得一星，三星升段。'
     : gameVariant === 'pro'
       ? '首次吃子后获得实时麦权，可持续发言，另一方静音；对方再次吃子后麦权切换。'
       : '吃子后长按录音、松开发送，最长 10 秒；录音时左滑后松开可取消本次并重录，选择不发送则对方直接行棋。';
-  modal(`<button class="modal-close" data-close>${icon('close')}</button><div class="modal-kicker">HOW TO PLAY</div><h2>落子有法，传音有声</h2><div class="help-grid"><div><span>01</span><b>经典象棋规则</b><p>红方先行。马蹩腿、象塞眼、炮翻山、将帅不照面等规则均已生效，将死或困毙即获胜。</p></div><div><span>02</span><b>操纵立体战场</b><p>点击棋子显示合法落点，再点击落点行棋。轻拖可微调视角，松手自动回弹到固定机位。</p></div><div><span>03</span><b>吃子触发传音</b><p>${voiceHelp}</p></div><div><span>04</span><b>邀请好友交锋</b><p>创建房间并分享六位房间码。双方使用新版 Chrome、Edge 或 Safari${gameVariant === 'normal' ? '即可' : '，并允许麦克风权限'}。</p></div></div><button class="primary-button compact" data-close>明白了，进入棋局 ${icon('arrow')}</button>`);
+  const modeHelp = gameVariant === 'normal' ? '雷霆试炼 · 六段人机' : gameVariant === 'pro' ? '雷霆麦权 · 实时发言' : '雷霆语音 · 吃子传音';
+  const fourthHelp = gameVariant === 'normal'
+    ? '<span>04</span><b>本地双人练习</b><p>也可从首页进入本地双人对弈，在同一台设备上轮流走棋，熟悉棋盘与规则。</p>'
+    : '<span>04</span><b>邀请好友交锋</b><p>创建房间并分享六位房间码。双方使用新版 Chrome、Edge 或 Safari，并允许麦克风权限。</p>';
+  modal(`<button class="modal-close" data-close>${icon('close')}</button><div class="modal-kicker">HOW TO PLAY</div><h2>落子有法，传音有声</h2><div class="help-grid"><div><span>01</span><b>经典象棋规则</b><p>红方先行。马蹩腿、象塞眼、炮翻山、将帅不照面等规则均已生效，将死或困毙即获胜。</p></div><div><span>02</span><b>操纵立体战场</b><p>点击棋子显示合法落点，再点击落点行棋。轻拖可微调视角，松手自动回弹到固定机位。</p></div><div><span>03</span><b>${modeHelp}</b><p>${voiceHelp}</p></div><div>${fourthHelp}</div></div><button class="primary-button compact" data-close>明白了，进入棋局 ${icon('arrow')}</button>`);
   $('[data-close]').focus();
   document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', closeModal));
 }
@@ -462,6 +514,9 @@ function startOnline(host, code) {
 }
 
 function enterGame(nextMode, color = RED) {
+  const fromHome = mode === 'home';
+  const transitionId = ++homeTransitionId;
+  cancelAiTurn();
   mode = nextMode;
   myColor = color;
   game = createGame();
@@ -486,20 +541,36 @@ function enterGame(nextMode, color = RED) {
   voiceGate.reset();
   closeModal();
   document.body.classList.add('playing');
-  $('#home-screen').classList.add('hidden');
+  $('#home-screen').classList.toggle('leaving', fromHome);
+  $('#home-screen').classList.toggle('hidden', !fromHome);
+  if (fromHome) {
+    setTimeout(() => {
+      if (transitionId === homeTransitionId && mode !== 'home') $('#home-screen').classList.add('hidden');
+    }, 420);
+  }
   $('#game-screen').classList.remove('hidden');
   $('.home-nav').classList.add('hidden');
   $('.game-nav').classList.remove('hidden');
-  scene?.setHome(false);
-  if (nextMode === 'online' && color === BLACK) scene?.flip(BLACK);
   scene?.syncPieces(game.pieces, false);
   scene?.setSelected(null);
   scene?.showLastMove(null);
-  if (scene) scene.interactive = true;
+  if (fromHome && scene) {
+    scene.startIntro(color, () => {
+      clockLastTick = performance.now();
+      updateUI();
+      scheduleAiTurn();
+    });
+  } else {
+    scene?.setHome(false);
+    if (nextMode === 'online' && color === BLACK) scene?.flip(BLACK);
+  }
   updateUI();
+  if (!fromHome) scheduleAiTurn();
 }
 
 function goHome() {
+  homeTransitionId += 1;
+  cancelAiTurn();
   voice.destroy();
   room?.destroy();
   room = null;
@@ -514,7 +585,7 @@ function goHome() {
   selected = null;
   closeModal();
   document.body.classList.remove('playing');
-  $('#home-screen').classList.remove('hidden');
+  $('#home-screen').classList.remove('hidden', 'leaving');
   $('#game-screen').classList.add('hidden');
   $('.home-nav').classList.remove('hidden');
   $('.game-nav').classList.add('hidden');
@@ -524,11 +595,12 @@ function goHome() {
 }
 
 function handleSquare(row, col) {
-  if (mode === 'home' || game.winner || waitingForSync || (mode === 'online' && !room?.connected)) return;
+  if (mode === 'home' || scene?.intro || game.winner || waitingForSync || (mode === 'online' && !room?.connected)) return;
   if (voiceGate.locked) return toast(voiceGate.reason);
   if (pendingUndo || undoWaiting) return toast('悔棋申请正在审批，暂时不能行棋');
   if (pendingPause || pauseWaiting || clockState.paused) return toast('对局暂停中，继续后才能行棋');
   if (mode === 'online' && game.turn !== myColor) return toast('对方正在行棋，请稍候');
+  if (isAiGame() && game.turn === BLACK) return toast('AI 正在思考，请稍候');
   const piece = findPiece(game, row, col);
   if (selected) {
     const move = legalMoves.find(m => m.row === row && m.col === col);
@@ -548,6 +620,8 @@ function handleSquare(row, col) {
 }
 
 function requestMove(pieceId, row, col) {
+  if (scene?.intro) return;
+  if (isAiGame() && game.turn === BLACK) return toast('AI 正在思考，请稍候');
   if (voiceGate.locked) return toast(voiceGate.reason);
   if (pendingUndo || undoWaiting) return toast('悔棋申请正在审批，暂时不能行棋');
   if (pendingPause || pauseWaiting || clockState.paused) return toast('对局暂停中，继续后才能行棋');
@@ -591,6 +665,7 @@ function commitMove(pieceId, row, col) {
   if (mode === 'online') sendSync();
   updateUI();
   if (game.winner) setTimeout(showResult, 650);
+  else scheduleAiTurn();
   return previousNumber !== game.moveNumber;
 }
 
@@ -765,11 +840,12 @@ function requestUndo() {
   if (voiceGate.locked) return toast('请先听完吃子语音，再申请悔棋');
   if (pendingPause || pauseWaiting || clockState.paused) return toast('暂停流程结束后才能申请悔棋');
   if (pendingUndo || undoWaiting) return toast('已有一项悔棋申请等待处理');
-  const color = mode === 'online' ? myColor : game.turn;
+  const color = mode === 'online' ? myColor : isAiGame() ? RED : game.turn;
   const eligible = undoEligibility(undoState, color, history);
   if (!eligible.ok) return toast(eligible.error);
   const target = getUndoTarget(history, game.moveNumber, color);
   if (!target || !gameSnapshots[target.targetMoveNumber]) return toast('当前没有可恢复的对局状态');
+  if (isAiGame()) cancelAiTurn();
   pendingUndo = { requester: color, ...target, fromMoveNumber: game.moveNumber };
   undoWaiting = true;
   if (mode === 'online') {
@@ -799,6 +875,14 @@ function receiveUndoRequest(data) {
 function showUndoDialog() {
   if (!pendingUndo) return;
   const { requester, plies } = pendingUndo;
+  if (isAiGame()) {
+    const request = pendingUndo;
+    modal(`<div class="modal-kicker">UNDO REQUEST</div><h2>红方申请悔棋</h2><p class="modal-desc">正在等待 AI 审核。本次将撤回 ${plies} 手棋，恢复到你最近一手之前。</p><div class="waiting-line"><i></i> AI 正在确认棋局…</div>`);
+    setTimeout(() => {
+      if (pendingUndo === request && isAiGame()) respondUndo(true);
+    }, 650);
+    return;
+  }
   const canRespond = mode === 'local' || requester !== myColor;
   if (!canRespond) {
     toast(`${undoColorName(requester)}悔棋申请已发送，等待对方审批`);
@@ -827,9 +911,11 @@ function respondUndo(approved) {
     closeModal();
     if (mode === 'online') room.send({ type: 'undo-response', approved: false, requester, undo: undoState });
     updateUI();
+    scheduleAiTurn();
     toast(`已拒绝${undoColorName(requester)}的悔棋申请`);
     return;
   }
+  if (isAiGame()) cancelAiTurn();
   const snapshot = gameSnapshots[targetMoveNumber];
   if (!snapshot) return toast('恢复失败，对局状态不存在');
   undoState[requester].used += 1;
@@ -855,6 +941,7 @@ function respondUndo(approved) {
   closeModal();
   if (mode === 'online') sendSync('undo-sync');
   updateUI();
+  scheduleAiTurn();
   toast(`已同意${undoColorName(requester)}悔棋，棋盘已恢复`);
 }
 
@@ -876,7 +963,7 @@ function requestPause() {
   if (game.winner) return toast('本局已经结束');
   if (voiceGate.locked || pendingUndo || undoWaiting) return toast('请先完成当前语音或悔棋流程');
   if (pendingPause || pauseWaiting) return toast('已有暂停申请等待处理');
-  const requester = mode === 'online' ? myColor : game.turn;
+  const requester = mode === 'online' ? myColor : isAiGame() ? RED : game.turn;
   if (clockState.pauseUsed[requester] >= 1) return toast('本方暂停次数已用完');
   pendingPause = { requester };
   pauseWaiting = true;
@@ -965,6 +1052,7 @@ function resumeGame() {
     else room.send({ type: 'pause-resume' });
   }
   updateClockUI();
+  scheduleAiTurn();
   toast('对局继续');
 }
 
@@ -982,27 +1070,30 @@ function moveNotation(move) {
 
 function updateUI() {
   const isOnline = mode === 'online';
+  const solo = isAiGame();
   const turnColor = game.turn;
-  $('#room-pill').innerHTML = isOnline ? `<i class="connection-dot ${room?.connected ? 'online' : ''}"></i><span>${room?.connected ? `房间 ${room.code}${gameVariant === 'normal' ? ` · ${RANK_NAMES[rankRecord.rankIndex]}` : ''}` : '等待连接'}</span><button id="hud-copy" title="复制房间码">${icon('copy')}</button>` : '<span>本地双人 · 同屏对弈</span>';
+  $('#room-pill').innerHTML = isOnline
+    ? `<i class="connection-dot ${room?.connected ? 'online' : ''}"></i><span>${room?.connected ? `房间 ${room.code}` : '等待连接'}</span><button id="hud-copy" title="复制房间码">${icon('copy')}</button>`
+    : solo ? `<span>雷霆试炼 · ${RANK_NAMES[rankRecord.rankIndex]}</span>` : '<span>本地双人 · 同屏对弈</span>';
   $('#hud-copy')?.addEventListener('click', () => copyText(room.code, '房间码已复制'));
-  const selfColor = isOnline ? myColor : turnColor;
+  const selfColor = isOnline ? myColor : solo ? RED : turnColor;
   const opponentColor = opposite(selfColor);
-  $('#self-label').textContent = `${isOnline ? '你 · ' : '当前 · '}${selfColor === RED ? '红方执帅' : '黑方执将'}`;
-  $('#opponent-label').textContent = `${isOnline ? '对手 · ' : '等待 · '}${opponentColor === RED ? '红方执帅' : '黑方执将'}`;
+  $('#self-label').textContent = solo ? '你 · 红方执帅' : `${isOnline ? '你 · ' : '当前 · '}${selfColor === RED ? '红方执帅' : '黑方执将'}`;
+  $('#opponent-label').textContent = solo ? 'AI · 黑方执将' : `${isOnline ? '对手 · ' : '等待 · '}${opponentColor === RED ? '红方执帅' : '黑方执将'}`;
   $('#self-hud .player-avatar').textContent = selfColor === RED ? '帅' : '将';
   $('#self-hud').classList.toggle('red-player', selfColor === RED);
   $('#opponent-hud .player-avatar').textContent = opponentColor === RED ? '帅' : '将';
   $('#opponent-hud').classList.toggle('red-player', opponentColor === RED);
   $('#self-hud').classList.toggle('active', game.turn === selfColor && !game.winner && !voiceGate.locked);
   $('#opponent-hud').classList.toggle('active', game.turn === opponentColor && !game.winner && !voiceGate.locked);
-  $('#self-state').textContent = voiceGate.locked ? '等待语音播放' : game.winner ? (game.winner === selfColor ? '本局得胜' : '胜负已分') : game.turn === selfColor ? (game.check ? '将军！' : '轮到你了') : '静候对手';
-  $('#opponent-state').textContent = voiceGate.locked ? '吃子传音中' : isOnline && !room?.connected ? '尚未连接' : game.winner ? (game.winner === opponentColor ? '本局得胜' : '胜负已分') : game.turn === opponentColor ? '正在行棋' : '静候落子';
-  const turnName = game.winner ? `${game.winner === RED ? '红方' : '黑方'}获胜` : `${turnColor === RED ? '红方' : '黑方'}行棋`;
+  $('#self-state').textContent = voiceGate.locked ? '等待语音播放' : game.winner ? (game.winner === selfColor ? '本局得胜' : '胜负已分') : solo && aiThinking ? '等待 AI 应手' : game.turn === selfColor ? (game.check ? '将军！' : '轮到你了') : '静候对手';
+  $('#opponent-state').textContent = voiceGate.locked ? '吃子传音中' : isOnline && !room?.connected ? '尚未连接' : game.winner ? (game.winner === opponentColor ? '本局得胜' : '胜负已分') : solo && scene?.intro ? '正在进入棋境' : solo && aiThinking ? 'AI 正在思考' : solo && game.turn === RED ? '静候你的落子' : game.turn === opponentColor ? '正在行棋' : '静候落子';
+  const turnName = game.winner ? `${game.winner === RED ? '红方' : '黑方'}获胜` : solo && aiThinking ? 'AI 正在思考' : `${turnColor === RED ? '红方' : '黑方'}行棋`;
   $('#turn-banner').classList.toggle('black-turn', turnColor === BLACK);
   $('#turn-banner').classList.toggle('in-check', game.check);
   $('#turn-banner').classList.toggle('voice-locked', voiceGate.locked);
   $('#turn-banner span').textContent = voiceGate.locked ? '吃子传音 · 回合锁定' : game.check && !game.winner ? `${turnName} · 将军` : turnName;
-  $('#turn-banner small').textContent = voiceGate.locked ? voiceGate.reason : game.winner ? '雷霆胜负已分' : isOnline && game.turn !== myColor ? '对方正在思考' : '点击棋子查看可行位置';
+  $('#turn-banner small').textContent = scene?.intro ? '镜头推进，棋境即将开启' : voiceGate.locked ? voiceGate.reason : game.winner ? '雷霆胜负已分' : solo && aiThinking ? `${RANK_NAMES[rankRecord.rankIndex]} AI 正在计算着法` : isOnline && game.turn !== myColor ? '对方正在思考' : '点击棋子查看可行位置';
   $('#move-count').textContent = `第 ${Math.ceil(game.moveNumber / 2)} 回合`;
   const initial = createInitialPieces();
   for (const color of [RED, BLACK]) {
@@ -1010,7 +1101,7 @@ function updateUI() {
     $(`#${color}-captured`).innerHTML = lost.length ? lost.map(p => `<span title="${TYPE_NAMES[p.type]}">${PIECE_NAMES[p.type][color]}</span>`).join('') : '<small>暂无</small>';
   }
   $('#move-history').innerHTML = history.length ? history.map(({ moveNumber, move }) => `<div class="history-row ${move.color}"><span>${Math.ceil(moveNumber / 2).toString().padStart(2, '0')}</span><i>${move.color === RED ? '红' : '黑'}</i><b>${moveNotation(move)}</b>${move.captured ? `<em>吃 ${PIECE_NAMES[move.captured.type][move.captured.color]}</em>` : ''}</div>`).reverse().join('') : '<div class="empty-history"><b>雷霆棋局已启</b><span>红方先行，静候第一手</span></div>';
-  $('#restart-btn').innerHTML = `${icon('camera')} ${isOnline && myColor === BLACK ? '邀请再来一局' : '再来一局'}`;
+  $('#restart-btn').innerHTML = `${icon('camera')} ${isOnline && myColor === BLACK ? '邀请再来一局' : solo ? '重试本关' : '再来一局'}`;
   updateUndoUI();
   updateClockUI();
 }
@@ -1018,16 +1109,17 @@ function updateUI() {
 function updateUndoUI() {
   const button = $('#undo-btn');
   if (!button) return;
-  const color = mode === 'online' ? myColor : game.turn;
+  const color = mode === 'online' ? myColor : isAiGame() ? RED : game.turn;
   const state = undoState[color];
   const eligible = undoEligibility(undoState, color, history);
-  const canRespond = pendingUndo && (mode === 'local' || pendingUndo.requester !== myColor);
+  const canRespond = pendingUndo && !isAiGame() && (mode === 'local' || pendingUndo.requester !== myColor);
   button.disabled = canRespond ? false : Boolean(undoWaiting || !eligible.ok || game.winner || voiceGate.locked || (mode === 'online' && !room?.connected));
   button.innerHTML = `${icon('back')} ${canRespond ? '处理悔棋申请' : undoWaiting ? '等待对方审批' : `${undoColorName(color)}申请悔棋`}<small id="undo-count">剩 ${3 - state.used} · 拒 ${state.rejected}/3</small>`;
   button.title = canRespond ? '接受或拒绝对方的悔棋申请' : eligible.ok ? '申请后需对方同意' : eligible.error;
 }
 
 function restartGame() {
+  cancelAiTurn();
   voice.cancel();
   voiceGate.reset();
   voice.stopPlayback();
@@ -1060,22 +1152,25 @@ function restartGame() {
 function showResult() {
   if (endShown || !game.winner) return;
   endShown = true;
+  cancelAiTurn();
   sound.play('win');
+  const solo = isAiGame();
   const localWinner = game.winner === RED ? '红方执帅者' : '黑方执将者';
-  const won = mode === 'local' || game.winner === myColor;
+  const won = solo ? game.winner === RED : mode === 'local' || game.winner === myColor;
   const resultDescription = game.endReason === '超时'
     ? `${undoColorName(opposite(game.winner))}用时耗尽，本局判负。`
     : won ? '运筹帷幄，一战定乾坤。' : '复盘此局，下次再决高下。';
-  if (mode === 'online' && gameVariant === 'normal' && !rankResultRecorded) {
+  if (solo && !rankResultRecorded) {
     rankResultRecorded = true;
-    rankRecord = updateRankRecord(rankRecord, game.winner === myColor);
+    rankRecord = updateRankRecord(rankRecord, game.winner === RED);
     saveRankRecord(rankRecord);
     updateVoiceModeUI();
   }
-  const rankMarkup = mode === 'online' && gameVariant === 'normal'
-    ? `<div class="result-rank"><small>普通排位</small><b>${RANK_NAMES[rankRecord.rankIndex]}</b><span>${rankStars(rankRecord).map(active => `<i class="${active ? 'active' : ''}">★</i>`).join('')}</span><em>${rankRecord.wins} 胜 ${rankRecord.losses} 负</em></div>`
+  const rankMarkup = solo
+    ? `<div class="result-rank"><small>雷霆试炼</small><b>${RANK_NAMES[rankRecord.rankIndex]}</b><span>${rankStars(rankRecord).map(active => `<i class="${active ? 'active' : ''}">★</i>`).join('')}</span><em>${rankRecord.wins} 胜 ${rankRecord.losses} 负</em></div>`
     : '';
-  modal(`<div class="result-sigil ${game.winner}">${game.winner === RED ? '帅' : '将'}</div><div class="modal-kicker">BATTLE COMPLETE</div><h2>${mode === 'local' ? `${localWinner}获胜` : won ? '雷霆告捷' : '胜败乃兵家常事'}</h2><p class="modal-desc">${resultDescription}</p>${rankMarkup}<div class="result-stats"><div><b>${Math.ceil(game.moveNumber / 2)}</b><span>对局回合</span></div><div><b>${32 - game.pieces.length}</b><span>吃子总数</span></div><div><b>${history.filter(item => item.move.captured).length}</b><span>传音机会</span></div></div><button class="primary-button compact" id="result-restart">${icon('camera')} 再来一局 ${icon('arrow')}</button><button class="text-button" id="result-home">返回首页</button>`);
+  const title = solo ? (won ? '雷霆告捷' : '再磨一剑') : mode === 'local' ? `${localWinner}获胜` : won ? '雷霆告捷' : '胜败乃兵家常事';
+  modal(`<div class="result-sigil ${game.winner}">${game.winner === RED ? '帅' : '将'}</div><div class="modal-kicker">BATTLE COMPLETE</div><h2>${title}</h2><p class="modal-desc">${resultDescription}</p>${rankMarkup}<div class="result-stats"><div><b>${Math.ceil(game.moveNumber / 2)}</b><span>对局回合</span></div><div><b>${32 - game.pieces.length}</b><span>吃子总数</span></div><div><b>${solo ? RANK_NAMES[rankRecord.rankIndex] : history.filter(item => item.move.captured).length}</b><span>${solo ? '当前段位' : '传音机会'}</span></div></div><button class="primary-button compact" id="result-restart">${icon('camera')} ${solo ? '重试本关' : '再来一局'} ${icon('arrow')}</button><button class="text-button" id="result-home">返回首页</button>`);
   $('#result-restart').addEventListener('click', () => {
     if (mode === 'online' && myColor === BLACK) { room?.send({ type: 'rematch' }); closeModal(); toast('已向房主发出再战邀请'); }
     else restartGame();
@@ -1161,7 +1256,11 @@ $('#hold-voice').addEventListener('keydown', event => {
 $('#hold-voice').addEventListener('keyup', event => {
   if (event.code === 'Space' || event.code === 'Enter') endVoiceHold(event);
 });
-$('#create-btn').addEventListener('click', () => { sound.unlock(); prepareVoiceIfNeeded(); startOnline(true); });
+$('#create-btn').addEventListener('click', () => {
+  sound.unlock();
+  if (gameVariant === 'normal') enterGame('local', RED);
+  else { prepareVoiceIfNeeded(); startOnline(true); }
+});
 $('#join-btn').addEventListener('click', () => showJoin());
 $('#local-btn').addEventListener('click', () => { sound.unlock(); prepareVoiceIfNeeded(); enterGame('local'); });
 document.querySelectorAll('[data-game-mode]').forEach(button => button.addEventListener('click', () => {
@@ -1174,7 +1273,7 @@ $('#game-help-btn').addEventListener('click', showHelp);
 $('#brand-home').addEventListener('click', () => { if (mode !== 'home') goHome(); });
 $('#leave-btn').addEventListener('click', goHome);
 $('#undo-btn').addEventListener('click', () => {
-  if (pendingUndo && (mode === 'local' || pendingUndo.requester !== myColor)) showUndoDialog();
+  if (pendingUndo && !isAiGame() && (mode === 'local' || pendingUndo.requester !== myColor)) showUndoDialog();
   else if (undoWaiting) toast('悔棋申请已发出，请等待对方回应');
   else requestUndo();
 });

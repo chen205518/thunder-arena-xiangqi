@@ -620,7 +620,44 @@ export class ArenaScene {
     }
   }
 
+  startIntro(color = RED, onComplete = () => {}) {
+    const mobile = this.container.clientWidth <= 800;
+    this.intro = {
+      start: performance.now(),
+      duration: 1100,
+      fromPosition: this.camera.position.clone(),
+      fromTarget: this.controls.target.clone(),
+      toPosition: new THREE.Vector3(0, mobile ? 21 : 15.5, color === RED ? (mobile ? 20 : 15.5) : (mobile ? -20 : -15.5)),
+      toTarget: new THREE.Vector3(0, 0, 0.4),
+      onComplete,
+    };
+    this.interactive = false;
+    this.dragView = { x: 0, y: 0 };
+    this.dragViewTarget = { x: 0, y: 0 };
+    this.cameraDragging = false;
+  }
+
+  updateIntro(now) {
+    if (!this.intro) return false;
+    const intro = this.intro;
+    const progress = THREE.MathUtils.clamp((now - intro.start) / intro.duration, 0, 1);
+    const ease = 1 - Math.pow(1 - progress, 3);
+    this.camera.position.lerpVectors(intro.fromPosition, intro.toPosition, ease);
+    this.controls.target.lerpVectors(intro.fromTarget, intro.toTarget, ease);
+    if (progress === 1) {
+      this.camera.position.copy(intro.toPosition);
+      this.controls.target.copy(intro.toTarget);
+      this.intro = null;
+      this.controls.update();
+      this.captureCameraBase();
+      this.interactive = true;
+      intro.onComplete();
+    }
+    return true;
+  }
+
   setHome(value) {
+    this.intro = null;
     this.interactive = !value;
     const mobile = this.container.clientWidth <= 800;
     if (value) {
@@ -668,7 +705,7 @@ export class ArenaScene {
     requestAnimationFrame(() => this.animate());
     const elapsed = this.clock.getElapsedTime();
     const now = performance.now();
-    this.updateCameraDrag();
+    if (!this.updateIntro(now)) this.updateCameraDrag();
     this.controls.update();
     this.waterMaterial.uniforms.uTime.value = elapsed;
     this.petals.rotation.y = elapsed * 0.015;

@@ -17,6 +17,7 @@ function createOrientationContext() {
     pendingPause: null,
     pauseWaiting: false,
     room: { connected: true },
+    scene: { intro: null },
     $: selector => elements[selector],
   });
   vm.runInContext(source.match(/function clockBlocked\(\) \{[\s\S]*?\n\}/)[0], context);
@@ -34,4 +35,8 @@ test('横屏提示时暂停棋钟并禁用操作，竖屏恢复', () => {
   assert.equal(context.clockBlocked(), false);
   context.updateOrientationUI();
   assert.ok(Object.values(elements).every(element => !element.inert));
+  context.scene.intro = {};
+  assert.equal(context.clockBlocked(), true);
+  context.scene.intro = null;
+  assert.equal(context.clockBlocked(), false);
 });
