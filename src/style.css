@@ -385,6 +385,7 @@ h1 em::after { background: linear-gradient(90deg, transparent, #d48a55 8%, #d48a
 }
 @media (max-width: 800px) {
   #app { min-height: 500px; --panel-height: calc(150px + env(safe-area-inset-bottom)); }
+  #scene-wrap { top: 38%; bottom: -6%; }
   .topbar { height: 64px; padding: 0 20px; }
   .brand-seal { width: 34px; height: 34px; font-size: 21px; }
   .brand b { font-size: 16px; }
@@ -405,8 +406,8 @@ h1 em::after { background: linear-gradient(90deg, transparent, #d48a55 8%, #d48a
   .home-actions .secondary-button, .home-actions .text-button { min-height: 44px; width: 100%; }
   .hero-features { justify-content: center; margin-top: 15px; }
   .board-caption, .home-footer { display: none; }
-  .world-bg::after { background: linear-gradient(180deg, rgba(247,236,211,.85) 0%, rgba(244,230,200,.3) 48%, transparent 75%); }
-  .home-screen::before { background: linear-gradient(180deg, rgba(247,236,211,.94) 0%, rgba(244,230,200,.7) 42%, transparent 70%); }
+  .world-bg::after { background: linear-gradient(180deg, transparent 45%, rgba(44,94,82,.04) 75%, rgba(34,82,74,.12) 100%), linear-gradient(180deg, rgba(247,236,211,.78) 0%, rgba(244,230,200,.28) 40%, transparent 58%); }
+  .home-screen::before { background: linear-gradient(180deg, rgba(247,236,211,.88) 0%, rgba(244,230,200,.56) 35%, rgba(244,230,200,.1) 52%, transparent 66%); }
   .playing #scene-wrap { right: 0; top: 64px; bottom: var(--panel-height); }
   .playing .topbar { padding: 0 12px; }
   .playing .brand small { display: none; }
