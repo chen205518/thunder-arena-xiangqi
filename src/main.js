@@ -94,6 +94,7 @@ $('#app').innerHTML = `
 `;
 
 let scene;
+let sceneReady = false;
 try {
   scene = new ArenaScene($('#scene-wrap'), handleSquare);
   scene.syncPieces(createInitialPieces(), false);
@@ -103,6 +104,10 @@ try {
 }
 
 const sound = new SoundEffects();
+scene?.ready.then(() => {
+  sceneReady = true;
+  updateVoiceModeUI();
+});
 const voiceGate = new VoiceGate();
 let game = createGame();
 let mode = 'home';
@@ -289,9 +294,15 @@ function updateVoiceModeUI() {
   $('#rank-stars').innerHTML = rankStars(rankRecord).map(active => `<i class="${active ? 'active' : ''}">★</i>`).join('');
   $('#rank-record').textContent = `${rankRecord.wins} 胜 ${rankRecord.losses} 负`;
   const solo = gameVariant === 'normal';
-  $('#create-btn').innerHTML = solo
-    ? `${icon('sword')}<span>开始人机试炼<small>挑战本段 AI · 单机开局</small></span>${icon('arrow')}`
-    : `${icon('sword')}<span>创建在线对局<small>生成房间码 · 邀请好友</small></span>${icon('arrow')}`;
+  const createButton = $('#create-btn');
+  createButton.innerHTML = scene && !sceneReady
+    ? `${icon('cube')}<span>正在准备棋境<small>加载 3D 棋盘与纯木棋子</small></span>`
+    : solo
+      ? `${icon('sword')}<span>开始人机试炼<small>挑战本段 AI · 单机开局</small></span>${icon('arrow')}`
+      : `${icon('sword')}<span>创建在线对局<small>生成房间码 · 邀请好友</small></span>${icon('arrow')}`;
+  createButton.disabled = Boolean(scene && !sceneReady);
+  $('#join-btn').disabled = createButton.disabled;
+  $('#local-btn').disabled = createButton.disabled;
   $('#join-btn').classList.toggle('hidden', solo);
   $('#local-btn').classList.toggle('wide-action', solo);
   if (mode === 'local') updateUI();
@@ -508,7 +519,11 @@ function setupRoom(host, code) {
   else room.join(code);
 }
 
-function startOnline(host, code) {
+async function startOnline(host, code) {
+  if (scene && !sceneReady) {
+    modal(`<div class="loading-rune">雷</div><h2>正在准备棋境</h2><p class="modal-desc">加载 3D 棋盘与纯木棋子，准备好后自动继续…</p>`);
+    await scene.ready;
+  }
   modal(`<div class="loading-rune">雷</div><h2>${host ? '正在创建棋局' : '正在寻找棋局'}</h2><p class="modal-desc">建立加密点对点连接…</p>`);
   setupRoom(host, code);
 }

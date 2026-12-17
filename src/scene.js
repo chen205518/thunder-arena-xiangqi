@@ -222,7 +222,7 @@ export class ArenaScene {
     this.boardPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BOARD_Y);
     this.setupLights();
     this.setupPond();
-    this.loadEnvironment();
+    this.environmentReady = this.loadEnvironment();
     this.setupAtmosphere();
     this.markers = new THREE.Group();
     this.scene.add(this.markers);
@@ -237,7 +237,8 @@ export class ArenaScene {
     this.resize();
     this.setHome(true);
     this.clock = new THREE.Clock();
-    this.loadPieceModels();
+    this.pieceModelsReady = this.loadPieceModels();
+    this.ready = Promise.allSettled([this.environmentReady, this.pieceModelsReady]);
     this.animate();
   }
 

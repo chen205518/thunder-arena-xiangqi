@@ -30,6 +30,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .home-screen { transition: opacity .4s ease, transform .45s ease; }
 .home-screen.leaving { opacity: 0; transform: translateY(-12px); pointer-events: none; }
 .home-actions > .wide-action { grid-column: 1 / -1; border: 1px solid rgba(150, 94, 52, .22); border-radius: 11px; background: rgba(255, 247, 227, .42); }
+.home-actions button:disabled { cursor: wait; opacity: .62; transform: none; filter: none; }
 #scene-wrap canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .webgl-error { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); color: var(--gold); text-align: center; width: 80%; }
 .icon { width: 21px; height: 21px; display: inline-flex; flex: 0 0 auto; }
